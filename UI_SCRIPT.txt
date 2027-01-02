@@ -42,7 +42,7 @@ The chart below ranks all interventions by relief per dollar:
 Simulations are instant—what-ifs for judges to compare options."
 
 ## Demo Mode & Privacy (30 seconds)
-"Toggle demo mode here—synthetic data ensures reliable demos. In live mode, data streams from Apple Watches, but raw biometrics stay on-device. Only ALS scores and coarse locations are shared."
+"Toggle demo mode here—synthetic data ensures reliable demos. In live mode the map shows what the backend received. Packets carry a stress score, movement type, noise, time, a map cell and a user id, never raw heart rate."
 
 ## Closing (30 seconds)
 "Superblock empowers cities with human-centered health insights. Agents automate detection and recommendations, judges make informed decisions. Questions?"

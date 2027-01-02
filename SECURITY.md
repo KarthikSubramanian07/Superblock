@@ -105,6 +105,17 @@ CI already sets `DEMO_MODE=true`.
 The sample clients in `LA_Hacks/backend_service/scripts/` send `SUPERBLOCK_ACCESS_TOKEN` as the bearer
 token when it is set. A demo-mode backend needs no token.
 
+### Known limits
+
+- **World ID** proofs are checked against a staging app, and a used proof is not remembered. It does not
+  yet guarantee one person per user id.
+- **Edge packets are pseudonymous, not anonymous.** They hold a stable user id, exact time and map cell,
+  and MongoDB keeps them without an expiry date.
+- **`zetic_mac_edge_node.py --cloud-inference`** sends raw heart rate, wrist temperature, noise and effort
+  to ZETIC. Without the flag scoring is local.
+- The dashboard has no login, so its live-only actions (the narrator report) work only against a
+  demo-mode backend.
+
 ---
 
 ## 3. Optional: purge secrets from git history
