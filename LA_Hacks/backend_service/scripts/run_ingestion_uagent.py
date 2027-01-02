@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
 
 import requests
 from pydantic import Field
 from uagents import Agent, Context, Model
+
+AGENTS_DIR = Path(__file__).resolve().parents[2]
+if str(AGENTS_DIR) not in sys.path:
+    sys.path.insert(0, str(AGENTS_DIR))
+
+from agent_secrets import resolve_agent_seed
 
 
 class EdgePacketMessage(Model):
@@ -24,8 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=8001)
     parser.add_argument(
         "--seed",
-        default="living-city-ingestor-seed",
-        help="Development seed phrase for the demo agent.",
+        default=None,
+        help="Agent seed phrase. Defaults to INGESTION_AGENT_SEED or AGENT_SEED.",
     )
     parser.add_argument(
         "--backend-url",
@@ -37,7 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
-    agent = Agent(name=args.name, seed=args.seed, port=args.port)
+    seed = args.seed or resolve_agent_seed(
+        "ingestion", demo_fallback="living-city-ingestor-seed"
+    )
+    agent = Agent(name=args.name, seed=seed, port=args.port)
 
     @agent.on_message(model=EdgePacketMessage)
     async def handle_packet(ctx: Context, sender: str, msg: EdgePacketMessage) -> None:

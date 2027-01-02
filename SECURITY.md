@@ -3,6 +3,8 @@
 ## Why this exists
 
 Old commits (for example `0795c5b`, `bb6d34c`, `d89f150`) once contained live credentials in the tree.
+One ASI:One key stayed in `scripts/launch_omegaclaw.sh` long after the others were removed, so a key
+deleted elsewhere may still have been public until that file was fixed.
 Removing them from `main` does **not** erase them from git history. Anyone who cloned the repo
 could still recover them. Treat those values as public.
 
@@ -47,6 +49,11 @@ can be impersonated.
 ### ZETIC
 If `ztc_live_...` was ever a real key, rotate it in the Melange dashboard and set
 `ZETIC_DEPLOYMENT_KEY` in env only.
+
+### Auth0 client secret
+An old `.env` file with an Auth0 client secret is still in git history.
+Open Auth0 → Applications → the affected application → Settings → **Rotate secret**, then put the new
+value in `.env.local` only.
 
 ### Auth0 (needed when DEMO_MODE=false)
 1. Create/open an Auth0 tenant → Applications → API (or SPA + API)

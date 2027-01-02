@@ -14,7 +14,6 @@ import requests
 # ZETIC MELANGE CONFIGURATION
 # ─────────────────────────────────────────────────────────────────────────────
 # These values are from the deployed model on ZETIC Melange platform
-ZETIC_MODEL_ID = "dev_a0a34b8ed1a24f8a8c2889342902f744"
 ZETIC_MODEL_NAME = "winnerkarthik/superblock-stressnet"
 ZETIC_MODEL_VERSION = "v1"
 ZETIC_API_BASE = "https://melange.zetic.ai/api/v1"
@@ -38,7 +37,6 @@ def main():
 
     print("\n" + "━" * 65)
     print(" ⚡ ZETIC MELANGE — CLIMATE INTELLIGENCE EDGE ENGINE")
-    print(f" � Model ID       : {ZETIC_MODEL_ID}")
     print(f" � Model Name     : {ZETIC_MODEL_NAME}")
     print(f" � Version        : {ZETIC_MODEL_VERSION}")
     print(" 🌐 API Base       : ZETIC Melange REST API")
