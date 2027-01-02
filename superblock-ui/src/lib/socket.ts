@@ -29,7 +29,7 @@ export function createTileSocket(
       try {
         const data = JSON.parse(e.data as string)
         const tiles: Tile[] = Array.isArray(data) ? data : (data as { tiles: Tile[] }).tiles
-        if (tiles?.length) onTiles(tiles)
+        if (Array.isArray(tiles)) onTiles(tiles)
       } catch { /* ignore malformed frames */ }
     }
 
