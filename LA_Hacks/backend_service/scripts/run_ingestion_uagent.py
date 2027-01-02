@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import requests
-from pydantic import Field
+from pydantic.v1 import Field
 from uagents import Agent, Context, Model
 
 AGENTS_DIR = Path(__file__).resolve().parents[2]
@@ -54,7 +54,7 @@ def main() -> None:
     async def handle_packet(ctx: Context, sender: str, msg: EdgePacketMessage) -> None:
         response = requests.post(
             args.backend_url,
-            json={"packets": [msg.model_dump()]},
+            json={"packets": [msg.dict()]},
             timeout=30,
         )
         response.raise_for_status()
