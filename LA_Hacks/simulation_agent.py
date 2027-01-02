@@ -222,6 +222,8 @@ def simulate_scenario(scenario: dict, failure_modes: List[dict]) -> SimulationSc
 
 def query_asi_one(prompt: str) -> str:
     """Query ASI:One for simulation analysis."""
+    if not ASI_ONE_API_KEY:
+        raise RuntimeError("ASI_ONE_API_KEY is not set")
     headers = {
         "Authorization": f"Bearer {ASI_ONE_API_KEY}",
         "Content-Type": "application/json",

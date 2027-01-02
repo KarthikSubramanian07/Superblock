@@ -77,36 +77,6 @@ def _build_ingestion_packet(edge_packet: dict[str, object]) -> dict[str, object]
     }
 
 
-def _offline_narrative_from_plan(
-    selected_h3_index: str,
-    diagnosis_result: dict[str, object],
-    ranked_plan: dict[str, object],
-) -> str:
-    top = None
-    ranked = ranked_plan.get("ranked_interventions")
-    if isinstance(ranked, list) and ranked:
-        top = ranked[0]
-
-    failure_mode = str(diagnosis_result.get("failure_mode", "Unknown"))
-    severity = str(diagnosis_result.get("severity", "unknown"))
-    expected_impact = str(ranked_plan.get("expected_impact", "No impact estimate available."))
-    recommendation = (
-        f"Start with {top.get('scenario_name', 'the top-ranked intervention')} "
-        f"at estimated cost {top.get('implementation_cost', 'n/a')}."
-        if isinstance(top, dict)
-        else "No intervention recommendation is available yet."
-    )
-
-    return (
-        f"Executive summary: Tile {selected_h3_index} is currently classified as "
-        f"{failure_mode} with {severity} severity.\n\n"
-        f"Technical analysis: {expected_impact}\n\n"
-        f"Recommendations: {recommendation}\n\n"
-        f"Next steps: Validate the tile with the live map, then monitor ALS and context "
-        f"after the first intervention rollout."
-    )
-
-
 def run_live_agent_workflow(
     packets: list[dict[str, object]],
     h3_index: str | None = None,
@@ -134,12 +104,6 @@ def run_live_agent_workflow(
     planner_module = _load_agent_module("planner_agent")
     narrator_module = _load_agent_module("narrator_agent")
 
-    import os
-    from config import ASI_ONE_API_KEY
-    has_asi_key = bool(os.getenv("ASI_ONE_API_KEY")) or (ASI_ONE_API_KEY != "your-key-here")
-
-    if not has_asi_key and hasattr(simulation_module, "query_asi_one"):
-        simulation_module.query_asi_one = lambda prompt: "offline-simulation"
     # Reset the mapping module's in-memory twin for deterministic runs.
     if hasattr(mapping_module, "tile_windows"):
         mapping_module.tile_windows.clear()
@@ -184,12 +148,6 @@ def run_live_agent_workflow(
     simulation_scenarios = simulation_module.run_simulation_request(simulation_request)
     planning_request = {"scenarios": simulation_scenarios}
     ranked_plan = planner_module.run_planning_request(planning_request)
-    if not has_asi_key and hasattr(narrator_module, "query_asi_one"):
-        narrator_module.query_asi_one = lambda prompt: _offline_narrative_from_plan(
-            selected_h3_index,
-            diagnosis_result,
-            ranked_plan,
-        )
     narration_request = {"plan": ranked_plan, "target_audience": "general"}
     narrative_report = narrator_module.run_narration_request(narration_request)
 
