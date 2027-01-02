@@ -97,7 +97,7 @@ from app.session_state import (
 )
 from app.simulation import simulate_intervention
 from app.settings import get_settings
-from app.security import demo_mode_enabled, require_write_access
+from app.security import demo_mode_enabled, require_own_user_id, require_write_access
 from training.als_constants import ALS_FEATURE_NAMES
 from app.world_id import verify_world_id_proof, WorldIDProof
 
@@ -341,7 +341,10 @@ def ingest_watch_events(
 
 
 @app.get("/ingest/watch-events/{user_id}", response_model=WatchUserEventsResponse)
-def get_watch_events(user_id: str) -> WatchUserEventsResponse:
+def get_watch_events(
+    user_id: str,
+    _auth: dict = Depends(require_own_user_id),
+) -> WatchUserEventsResponse:
     stored_events = watch_event_store.get_events(user_id)
     latest_event = watch_event_store.get_latest_event(user_id)
 
@@ -518,6 +521,7 @@ def reset_demo_state(
 def get_map_tiles_history(
     bucket_minutes: int = 60,
     limit: int = 24,
+    _auth: dict = Depends(require_write_access),
 ) -> MapTileHistoryResponse:
     buckets = build_history_buckets(
         edge_packet_store.get_packets(),
@@ -531,7 +535,10 @@ def get_map_tiles_history(
 
 
 @app.get("/map/tiles/{h3_index}", response_model=HotspotDetailResponse)
-def get_hotspot_detail(h3_index: str) -> HotspotDetailResponse:
+def get_hotspot_detail(
+    h3_index: str,
+    _auth: dict = Depends(require_write_access),
+) -> HotspotDetailResponse:
     detail = build_hotspot_detail(edge_packet_store.get_packets(), h3_index)
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Unknown h3_index: {h3_index}")
@@ -563,7 +570,10 @@ def get_agent_red_zone_alerts(limit: int = 10) -> AgentRedZoneAlertsResponse:
     "/agents/simulation-request/{h3_index}",
     response_model=AgentSimulationRequestResponse,
 )
-def get_agent_simulation_request(h3_index: str) -> AgentSimulationRequestResponse:
+def get_agent_simulation_request(
+    h3_index: str,
+    _auth: dict = Depends(require_write_access),
+) -> AgentSimulationRequestResponse:
     request_payload = build_simulation_request_for_agent(
         edge_packet_store.get_packets(),
         h3_index=h3_index,
@@ -577,7 +587,10 @@ def get_agent_simulation_request(h3_index: str) -> AgentSimulationRequestRespons
     "/agents/planning-request/{h3_index}",
     response_model=AgentPlanningRequestResponse,
 )
-def get_agent_planning_request(h3_index: str) -> AgentPlanningRequestResponse:
+def get_agent_planning_request(
+    h3_index: str,
+    _auth: dict = Depends(require_write_access),
+) -> AgentPlanningRequestResponse:
     request_payload = build_planning_request_for_agent(
         edge_packet_store.get_packets(),
         h3_index=h3_index,
@@ -683,7 +696,10 @@ async def map_tiles_websocket(websocket: WebSocket) -> None:
 
 
 @app.post("/predict/context", response_model=ContextPredictionResponse)
-def predict_context(payload: ContextPredictionRequest) -> ContextPredictionResponse:
+def predict_context(
+    payload: ContextPredictionRequest,
+    _auth: dict = Depends(require_write_access),
+) -> ContextPredictionResponse:
     try:
         probabilities = predict_probabilities([payload.features])[0]
         context = predict_classes([payload.features])[0]
@@ -723,7 +739,10 @@ def predict_context(payload: ContextPredictionRequest) -> ContextPredictionRespo
 
 
 @app.post("/predict/als", response_model=ALSPredictionResponse)
-def predict_als(payload: ALSPredictionRequest) -> ALSPredictionResponse:
+def predict_als(
+    payload: ALSPredictionRequest,
+    _auth: dict = Depends(require_write_access),
+) -> ALSPredictionResponse:
     try:
         score = predict_als_scores([payload.features])[0]
         loaded = get_loaded_als_model()
@@ -753,6 +772,7 @@ def predict_als(payload: ALSPredictionRequest) -> ALSPredictionResponse:
 @app.post("/predict/context/batch", response_model=BatchContextPredictionResponse)
 def predict_context_batch(
     payload: BatchContextPredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> BatchContextPredictionResponse:
     try:
         features_list = [item.features for item in payload.items]
@@ -788,6 +808,7 @@ def predict_context_batch(
 )
 def predict_context_sequence(
     payload: SequenceContextPredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> SequenceBatchContextPredictionResponse:
     try:
         features_list = [item.features for item in payload.items]
@@ -834,6 +855,7 @@ def predict_context_sequence(
 @app.post("/predict/als/sequence", response_model=ALSSequencePredictionResponse)
 def predict_als_sequence(
     payload: ALSSequencePredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> ALSSequencePredictionResponse:
     try:
         scores = predict_als_scores([item.features for item in payload.items])
@@ -876,6 +898,7 @@ def predict_als_sequence(
 @app.post("/predict/als/watch/sequence", response_model=WatchALSSequencePredictionResponse)
 def predict_als_from_watch_sequence(
     payload: WatchALSSequencePredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> WatchALSSequencePredictionResponse:
     try:
         derived_features = derive_als_features_from_watch_sequence(
@@ -927,6 +950,7 @@ def predict_als_from_watch_sequence(
 )
 def predict_privacy_packets_from_watch_sequence(
     payload: WatchALSSequencePredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> WatchPrivacyPacketSequenceResponse:
     try:
         derived_features = derive_als_features_from_watch_sequence(

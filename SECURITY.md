@@ -73,6 +73,10 @@ GitHub **secret scanning** and **push protection** are enabled on this repo to c
 |---------|----------------------|---------------|
 | `DEMO_MODE` | `true` (explicit) | `false` (default if unset) |
 | Write routes (`/ingest/*`, `/demo/reset`, `/agents/orchestrate*`) | Open | Require Auth0 bearer |
+| Raw watch events (`GET /ingest/watch-events/{user_id}`: heart rate, sleep, exact GPS) | Open | Auth0 bearer whose subject equals `user_id` |
+| Predictions (`/predict/*`), single-tile detail, tile history, agent requests per tile | Open | Require Auth0 bearer |
+| Dashboard reads (`/map/tiles`, `/ws/map/tiles`, `/agents/hotspots`, `/agents/diagnosis/red-zone-alerts`, `/simulate/intervention`) | Open | **Open to anyone.** Averages per map tile; a tile with one contributor shows that person's score |
+| Status and counts (`/health`, `/demo/status`, `/agents`, `/mongo/stats`, model info) | Open | Open |
 | World ID `is_mock` | Allowed | Rejected |
 | Client `is_verified_human` | Ignored; server decides | Ignored; real proof required |
 | Agent seed fallbacks | Allowed | Env required |
@@ -98,6 +102,9 @@ DEMO_MODE=true
 
 CI already sets `DEMO_MODE=true`.
 
+The sample clients in `LA_Hacks/backend_service/scripts/` send `SUPERBLOCK_ACCESS_TOKEN` as the bearer
+token when it is set. A demo-mode backend needs no token.
+
 ---
 
 ## 3. Optional: purge secrets from git history
@@ -115,6 +122,7 @@ with anyone who forked the repo.
 DEMO_MODE=false AUTH0_DOMAIN=example.auth0.com AUTH0_AUDIENCE=https://api.example \
   uvicorn app.main:app
 # POST /ingest/edge-packets without Bearer → 401
+# GET /ingest/watch-events/any-user without Bearer → 401
 
 # Local demo still works when opted in:
 DEMO_MODE=true uvicorn app.main:app
