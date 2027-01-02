@@ -49,7 +49,7 @@ Stress amplified during 07:00–09:00 and 17:00–19:00 commute peaks. Most user
 ## Regenerate
 
 ```bash
-python3 scripts/generate_mock_events.py --users 50 --seed 42 --output data/mock_events.json
+python3 generate_mock_events.py --users 50 --seed 42 --output mock_events.json
 ```
 
 CLI flags: `--users`, `--seed`, `--start-date`, `--hours`, `--cadence-seconds`, `--output`, `--minify`. Stdlib-only (no install).
@@ -57,7 +57,7 @@ CLI flags: `--users`, `--seed`, `--start-date`, `--hours`, `--cadence-seconds`, 
 ## Tests
 
 ```bash
-python3 -m unittest tests.test_mock_generator -v
+python3 -m unittest test_mock_generator -v
 ```
 
 9 cases: schema conformance, type checks, monotone timestamps, no-extras, hotspot HR signal ≥ 5 bpm above background.

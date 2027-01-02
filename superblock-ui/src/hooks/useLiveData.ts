@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useStore } from '@/store/useStore'
 import { checkHealth, fetchLiveTiles, fetchLiveHotspots } from '@/lib/api'
 import { createTileSocket } from '@/lib/socket'
+import { completeLogin } from '@/lib/auth'
 import { getMockTilesAtIndex } from '@/data/mock'
 import type { TileSocket } from '@/lib/socket'
 
@@ -13,6 +14,7 @@ export function useLiveData() {
   const setIsLive      = useStore(s => s.setIsLive)
   const setIsConnecting = useStore(s => s.setIsConnecting)
   const setTiles       = useStore(s => s.setTiles)
+  const setNeedsLogin  = useStore(s => s.setNeedsLogin)
 
   const socketRef   = useRef<TileSocket | null>(null)
   const pollRef     = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -27,7 +29,15 @@ export function useLiveData() {
     wsLiveRef.current = false
   }
 
+  // Back from the login page: continue in live mode, which is where login started.
   useEffect(() => {
+    completeLogin().then(loggedIn => {
+      if (loggedIn && useStore.getState().isDemoMode) useStore.getState().toggleDemoMode()
+    })
+  }, [])
+
+  useEffect(() => {
+    setNeedsLogin(false)
     if (isDemoMode) {
       teardown()
       setIsLive(false)
@@ -36,9 +46,13 @@ export function useLiveData() {
       return
     }
 
+    // A reply that arrives after switching back to demo must not go live again.
+    let cancelled = false
+
     // 1. Health check — show "Connecting…" while we probe the backend
     setIsConnecting(true)
     checkHealth().then(healthy => {
+      if (cancelled) return
       setIsConnecting(false)
       if (!healthy) {
         setIsLive(false)
@@ -58,18 +72,25 @@ export function useLiveData() {
             setIsLive(false)
           }
         },
+        () => {
+          teardown()
+          setNeedsLogin(true)
+          setIsLive(false)
+          setTiles(getMockTilesAtIndex(useStore.getState().timeIndex))
+        },
       )
 
       // 3. REST polling as backup (runs alongside WS; WS takes priority via wsLiveRef)
       async function poll() {
         if (wsLiveRef.current) return // WS is live — skip REST
-        const tiles = await fetchLiveTiles(timeIndex)
+        const tiles = await fetchLiveTiles(useStore.getState().timeIndex)
+        if (cancelled || wsLiveRef.current) return
         if (tiles) {
           setIsLive(true)
           setTiles(tiles)
         } else {
           setIsLive(false)
-          setTiles(getMockTilesAtIndex(timeIndex))
+          setTiles(getMockTilesAtIndex(useStore.getState().timeIndex))
         }
       }
 
@@ -78,18 +99,23 @@ export function useLiveData() {
 
       // 4. Fetch live hotspot list once (enriches the store for future clicks)
       fetchLiveHotspots().then(hotspots => {
-        if (hotspots?.length) useStore.getState().setLiveHotspots(hotspots)
+        if (!cancelled && hotspots?.length) useStore.getState().setLiveHotspots(hotspots)
       })
     })
 
-    return teardown
+    return () => {
+      cancelled = true
+      teardown()
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDemoMode])
 
   // When the user scrubs the time slider in live mode, fetch that hour from REST
   useEffect(() => {
     if (isDemoMode || wsLiveRef.current) return
+    let cancelled = false
     fetchLiveTiles(timeIndex).then(tiles => {
+      if (cancelled || wsLiveRef.current) return
       if (tiles) {
         setIsLive(true)
         setTiles(tiles)
@@ -97,6 +123,7 @@ export function useLiveData() {
         setTiles(getMockTilesAtIndex(timeIndex))
       }
     })
+    return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeIndex, isDemoMode])
 }

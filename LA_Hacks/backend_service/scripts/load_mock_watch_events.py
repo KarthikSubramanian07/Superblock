@@ -6,6 +6,8 @@ from pathlib import Path
 
 import requests
 
+from api_auth import auth_headers
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -44,7 +46,9 @@ def main() -> None:
 
     total_events = 0
     for index, user_payload in enumerate(users, start=1):
-        response = requests.post(args.url, json=user_payload, timeout=120)
+        response = requests.post(
+            args.url, json=user_payload, headers=auth_headers(), timeout=120
+        )
         response.raise_for_status()
         body = response.json()
         total_events += int(body["accepted_events"])

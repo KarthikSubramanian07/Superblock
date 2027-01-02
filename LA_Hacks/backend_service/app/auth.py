@@ -25,7 +25,7 @@ def get_auth0_user(token: HTTPAuthorizationCredentials = Depends(token_auth_sche
     """Validates the Auth0 JWT token."""
     token = token.credentials
     try:
-        jsonurl = urlopen(f"https://{AUTH0_DOMAIN}/.well-known/jwks.json")
+        jsonurl = urlopen(f"https://{AUTH0_DOMAIN}/.well-known/jwks.json", timeout=5)
         jwks = json.loads(jsonurl.read())
         unverified_header = jwt.get_unverified_header(token)
         rsa_key = {}

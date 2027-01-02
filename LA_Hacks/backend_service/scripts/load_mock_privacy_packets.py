@@ -6,6 +6,8 @@ from pathlib import Path
 
 import requests
 
+from api_auth import auth_headers
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -44,13 +46,16 @@ def main() -> None:
     users = payload[: args.limit_users] if args.limit_users is not None else payload
     total_packets = 0
     for index, user_payload in enumerate(users, start=1):
-        predict_response = requests.post(args.predict_url, json=user_payload, timeout=120)
+        predict_response = requests.post(
+            args.predict_url, json=user_payload, headers=auth_headers(), timeout=120
+        )
         predict_response.raise_for_status()
         packets = predict_response.json()["packets"]
 
         ingest_response = requests.post(
             args.ingest_url,
             json={"packets": packets},
+            headers=auth_headers(),
             timeout=120,
         )
         ingest_response.raise_for_status()

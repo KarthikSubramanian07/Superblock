@@ -11,6 +11,8 @@ interface StoreState {
   isLive: boolean
   isConnecting: boolean
   isDemoMode: boolean
+  needsLogin: boolean
+  setNeedsLogin: (v: boolean) => void
   toggleDemoMode: () => void
   setIsLive: (live: boolean) => void
   setIsConnecting: (v: boolean) => void
@@ -62,6 +64,8 @@ export const useStore = create<StoreState>()((set, get) => ({
   isLive: false,
   isConnecting: false,
   isDemoMode: true,
+  needsLogin: false,
+  setNeedsLogin: (v: boolean) => set({ needsLogin: v }),
   toggleDemoMode: () => set(s => ({ isDemoMode: !s.isDemoMode })),
   setIsLive: async (live: boolean) => {
     set({ isLive: live })
@@ -84,7 +88,10 @@ export const useStore = create<StoreState>()((set, get) => ({
 
   // Time
   timeIndex: INITIAL_HOUR,
-  setTimeIndex: (hour: number) => set({ timeIndex: hour, tiles: getMockTilesAtIndex(hour) }),
+  // The backend has no tiles by hour, so a live map keeps its live tiles.
+  setTimeIndex: (hour: number) => set(s => (
+    s.isLive ? { timeIndex: hour } : { timeIndex: hour, tiles: getMockTilesAtIndex(hour) }
+  )),
 
   // Map
   tiles: getMockTilesAtIndex(INITIAL_HOUR),
@@ -94,7 +101,7 @@ export const useStore = create<StoreState>()((set, get) => ({
   selectedHexId: null,
   setSelectedHex: (id: string | null) => {
     if (!id) {
-      set({ selectedHexId: null, selectedHotspot: null, diagnosisResult: null })
+      set({ selectedHexId: null, selectedHotspot: null, diagnosisResult: null, simResult: null, simRunning: false })
       return
     }
     // Live hotspots take priority; fall back to mock exact match; then synthesise from nearest
@@ -114,12 +121,19 @@ export const useStore = create<StoreState>()((set, get) => ({
         }
       }
     }
-    set({ selectedHexId: id, selectedHotspot: hotspot, activeTab: 'hotspot', diagnosisResult: null })
+    set({
+      selectedHexId: id,
+      selectedHotspot: hotspot,
+      activeTab: 'hotspot',
+      diagnosisResult: null,
+      simResult: null,
+      simRunning: false,
+    })
 
     // In live mode only — fetch real diagnosis from backend
     if (get().isLive) {
       fetchDiagnosis(id).then(result => {
-        if (result) set({ diagnosisResult: result })
+        if (result && get().selectedHexId === id) set({ diagnosisResult: result })
       })
     }
   },
@@ -147,7 +161,7 @@ export const useStore = create<StoreState>()((set, get) => ({
   simRunning: false,
   simResult: null,
   selectedInterventionId: null,
-  setSelectedIntervention: (id: string) => set({ selectedInterventionId: id || null, simResult: null }),
+  setSelectedIntervention: (id: string) => set({ selectedInterventionId: id || null, simResult: null, simRunning: false }),
   runSimulation: async () => {
     const { selectedHotspot, selectedInterventionId, interventions, liveRankedInterventions } = get()
     const pool = liveRankedInterventions?.length ? liveRankedInterventions : interventions
@@ -155,6 +169,9 @@ export const useStore = create<StoreState>()((set, get) => ({
     if (!intervention || !selectedHotspot) return
 
     const alsBefore = selectedHotspot.als_score
+    const isStale = () =>
+      get().selectedHotspot?.h3_index !== selectedHotspot.h3_index ||
+      get().selectedInterventionId !== intervention.id
     set({ simRunning: true, simResult: null })
 
     try {
@@ -164,6 +181,7 @@ export const useStore = create<StoreState>()((set, get) => ({
         als_before: alsBefore,
       })
 
+      if (isStale()) return
       if (result) {
         set({ simRunning: false, simResult: result })
         return
@@ -177,6 +195,7 @@ export const useStore = create<StoreState>()((set, get) => ({
     const percentReduction = Math.round((Math.abs(alsDelta) / alsBefore) * 100)
 
     await new Promise(resolve => setTimeout(resolve, SIM_MOCK_DELAY_MS))
+    if (isStale()) return
     set({
       simRunning: false,
       simResult: {

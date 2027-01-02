@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 interface TimeSliderProps {
   value: number
   onChange: (value: number) => void
+  /** The live map only shows the current state, so there is no hour to pick. */
+  isLive: boolean
 }
 
 const TICK_LABELS = ['6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '10 PM']
@@ -17,8 +19,9 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-export default function TimeSlider({ value, onChange }: TimeSliderProps) {
-  const [playing, setPlaying] = useState(false)
+export default function TimeSlider({ value, onChange, isLive }: TimeSliderProps) {
+  const [playRequested, setPlaying] = useState(false)
+  const playing = playRequested && !isLive
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   // Keep a ref to current value so the interval callback always sees the latest hour
   const valueRef = useRef(value)
@@ -68,6 +71,7 @@ export default function TimeSlider({ value, onChange }: TimeSliderProps) {
       <button
         type="button"
         onClick={togglePlay}
+        disabled={isLive}
         aria-pressed={playing}
         aria-label={playing ? 'Pause time animation' : 'Play day timeline'}
         style={{
@@ -75,7 +79,8 @@ export default function TimeSlider({ value, onChange }: TimeSliderProps) {
           background: playing ? '#4f46e5' : '#f1f5f9',
           border: playing ? 'none' : '1px solid #e2e8f0',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer', flexShrink: 0, transition: 'background 0.15s',
+          cursor: isLive ? 'not-allowed' : 'pointer', opacity: isLive ? 0.5 : 1,
+          flexShrink: 0, transition: 'background 0.15s',
         }}
         title={playing ? 'Pause' : 'Play day'}
       >
@@ -96,7 +101,7 @@ export default function TimeSlider({ value, onChange }: TimeSliderProps) {
         style={{ color: '#475569', fontSize: '0.75rem', width: '52px', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
         aria-live="polite"
       >
-        {formatHour(value)}
+        {isLive ? 'Now' : formatHour(value)}
       </span>
 
       {/* Slider + tick marks */}
@@ -111,9 +116,10 @@ export default function TimeSlider({ value, onChange }: TimeSliderProps) {
           max={22}
           value={value}
           onChange={e => handleScrub(Number(e.target.value))}
-          className="w-full cursor-pointer"
+          disabled={isLive}
+          className={`w-full ${isLive ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
           style={{ accentColor: '#4f46e5' }}
-          aria-valuetext={formatHour(value)}
+          aria-valuetext={isLive ? 'Live, showing the current state' : formatHour(value)}
         />
         <div className="flex justify-between" style={{ marginTop: '2px' }} aria-hidden="true">
           {TICK_LABELS.map(label => (

@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
 load_dotenv(Path(__file__).parent.parent / ".env.local", override=True)
 
-from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent_integration import (
@@ -26,7 +27,7 @@ from app.als_model_loader import (
     score_to_band,
 )
 from app.als_pipeline import derive_als_features_from_watch_sequence
-from app.edge_pipeline import aggregate_packets_to_tiles, build_privacy_packet
+from app.edge_pipeline import aggregate_packets_to_tiles, build_privacy_packet, parse_timestamp
 from app.edge_pipeline import build_agent_hotspots, build_history_buckets, build_hotspot_detail
 from app.feature_contract import (
     COMPONENT_ABS_LIMIT,
@@ -97,7 +98,7 @@ from app.session_state import (
 )
 from app.simulation import simulate_intervention
 from app.settings import get_settings
-from app.security import demo_mode_enabled, require_write_access
+from app.security import authorize_websocket, demo_mode_enabled, require_own_user_id, require_write_access
 from training.als_constants import ALS_FEATURE_NAMES
 from app.world_id import verify_world_id_proof, WorldIDProof
 
@@ -232,7 +233,7 @@ def _build_app_ingestion_contract() -> AppIngestionContractResponse:
 def _latest_edge_timestamp(packets: list[dict[str, object]]) -> object | None:
     if not packets:
         return None
-    return max(packet["timestamp"] for packet in packets)
+    return max(parse_timestamp(packet["timestamp"]) for packet in packets)
 
 
 @app.post("/verify-human")
@@ -341,7 +342,10 @@ def ingest_watch_events(
 
 
 @app.get("/ingest/watch-events/{user_id}", response_model=WatchUserEventsResponse)
-def get_watch_events(user_id: str) -> WatchUserEventsResponse:
+def get_watch_events(
+    user_id: str,
+    _auth: dict = Depends(require_own_user_id),
+) -> WatchUserEventsResponse:
     stored_events = watch_event_store.get_events(user_id)
     latest_event = watch_event_store.get_latest_event(user_id)
 
@@ -457,7 +461,9 @@ def get_planner_interventions():
 
 
 @app.get("/map/tiles", response_model=MapTilesResponse)
-def get_map_tiles() -> MapTilesResponse:
+def get_map_tiles(
+    _auth: dict = Depends(require_write_access),
+) -> MapTilesResponse:
     tiles = aggregate_packets_to_tiles(edge_packet_store.get_packets())
     return MapTilesResponse(tiles=tiles, tile_count=len(tiles))
 
@@ -516,8 +522,9 @@ def reset_demo_state(
 
 @app.get("/map/tiles/history", response_model=MapTileHistoryResponse)
 def get_map_tiles_history(
-    bucket_minutes: int = 60,
+    bucket_minutes: int = Query(60, ge=1, le=1440),
     limit: int = 24,
+    _auth: dict = Depends(require_write_access),
 ) -> MapTileHistoryResponse:
     buckets = build_history_buckets(
         edge_packet_store.get_packets(),
@@ -531,7 +538,10 @@ def get_map_tiles_history(
 
 
 @app.get("/map/tiles/{h3_index}", response_model=HotspotDetailResponse)
-def get_hotspot_detail(h3_index: str) -> HotspotDetailResponse:
+def get_hotspot_detail(
+    h3_index: str,
+    _auth: dict = Depends(require_write_access),
+) -> HotspotDetailResponse:
     detail = build_hotspot_detail(edge_packet_store.get_packets(), h3_index)
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Unknown h3_index: {h3_index}")
@@ -539,7 +549,10 @@ def get_hotspot_detail(h3_index: str) -> HotspotDetailResponse:
 
 
 @app.get("/agents/hotspots", response_model=AgentHotspotsResponse)
-def get_agent_hotspots(limit: int = 10) -> AgentHotspotsResponse:
+def get_agent_hotspots(
+    limit: int = 10,
+    _auth: dict = Depends(require_write_access),
+) -> AgentHotspotsResponse:
     hotspots = build_agent_hotspots(edge_packet_store.get_packets(), limit=limit)
     return AgentHotspotsResponse(
         hotspots=[
@@ -551,7 +564,10 @@ def get_agent_hotspots(limit: int = 10) -> AgentHotspotsResponse:
 
 
 @app.get("/agents/diagnosis/red-zone-alerts", response_model=AgentRedZoneAlertsResponse)
-def get_agent_red_zone_alerts(limit: int = 10) -> AgentRedZoneAlertsResponse:
+def get_agent_red_zone_alerts(
+    limit: int = 10,
+    _auth: dict = Depends(require_write_access),
+) -> AgentRedZoneAlertsResponse:
     alerts = build_red_zone_alerts_for_agents(edge_packet_store.get_packets(), limit=limit)
     return AgentRedZoneAlertsResponse(
         alerts=[AgentRedZoneAlertResponse(**alert) for alert in alerts],
@@ -563,7 +579,10 @@ def get_agent_red_zone_alerts(limit: int = 10) -> AgentRedZoneAlertsResponse:
     "/agents/simulation-request/{h3_index}",
     response_model=AgentSimulationRequestResponse,
 )
-def get_agent_simulation_request(h3_index: str) -> AgentSimulationRequestResponse:
+def get_agent_simulation_request(
+    h3_index: str,
+    _auth: dict = Depends(require_write_access),
+) -> AgentSimulationRequestResponse:
     request_payload = build_simulation_request_for_agent(
         edge_packet_store.get_packets(),
         h3_index=h3_index,
@@ -577,7 +596,10 @@ def get_agent_simulation_request(h3_index: str) -> AgentSimulationRequestRespons
     "/agents/planning-request/{h3_index}",
     response_model=AgentPlanningRequestResponse,
 )
-def get_agent_planning_request(h3_index: str) -> AgentPlanningRequestResponse:
+def get_agent_planning_request(
+    h3_index: str,
+    _auth: dict = Depends(require_write_access),
+) -> AgentPlanningRequestResponse:
     request_payload = build_planning_request_for_agent(
         edge_packet_store.get_packets(),
         h3_index=h3_index,
@@ -647,6 +669,7 @@ def orchestrate_live_agent_flow(
 @app.post("/simulate/intervention", response_model=SimulationResponse)
 def simulate_intervention_endpoint(
     payload: SimulationRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> SimulationResponse:
     result = simulate_intervention(
         edge_packet_store.get_packets(),
@@ -666,7 +689,14 @@ async def map_tiles_websocket(websocket: WebSocket) -> None:
     last_seen_version = -1
 
     try:
+        expires_at = await authorize_websocket(websocket)
+        if expires_at is None:
+            await websocket.close(code=1008, reason="Login required")
+            return
         while True:
+            if time.time() >= expires_at:
+                await websocket.close(code=1008, reason="Login expired")
+                return
             current_version = edge_packet_store.get_version()
             if current_version != last_seen_version:
                 tiles = aggregate_packets_to_tiles(edge_packet_store.get_packets())
@@ -677,13 +707,22 @@ async def map_tiles_websocket(websocket: WebSocket) -> None:
                     ).model_dump(mode="json")
                 )
                 last_seen_version = current_version
-            await asyncio.sleep(0.5)
+            # Waiting on receive() instead of sleeping is what notices a closed tab.
+            try:
+                message = await asyncio.wait_for(websocket.receive(), timeout=0.5)
+            except asyncio.TimeoutError:
+                continue
+            if message["type"] == "websocket.disconnect":
+                return
     except WebSocketDisconnect:
         return
 
 
 @app.post("/predict/context", response_model=ContextPredictionResponse)
-def predict_context(payload: ContextPredictionRequest) -> ContextPredictionResponse:
+def predict_context(
+    payload: ContextPredictionRequest,
+    _auth: dict = Depends(require_write_access),
+) -> ContextPredictionResponse:
     try:
         probabilities = predict_probabilities([payload.features])[0]
         context = predict_classes([payload.features])[0]
@@ -723,7 +762,10 @@ def predict_context(payload: ContextPredictionRequest) -> ContextPredictionRespo
 
 
 @app.post("/predict/als", response_model=ALSPredictionResponse)
-def predict_als(payload: ALSPredictionRequest) -> ALSPredictionResponse:
+def predict_als(
+    payload: ALSPredictionRequest,
+    _auth: dict = Depends(require_write_access),
+) -> ALSPredictionResponse:
     try:
         score = predict_als_scores([payload.features])[0]
         loaded = get_loaded_als_model()
@@ -753,6 +795,7 @@ def predict_als(payload: ALSPredictionRequest) -> ALSPredictionResponse:
 @app.post("/predict/context/batch", response_model=BatchContextPredictionResponse)
 def predict_context_batch(
     payload: BatchContextPredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> BatchContextPredictionResponse:
     try:
         features_list = [item.features for item in payload.items]
@@ -788,6 +831,7 @@ def predict_context_batch(
 )
 def predict_context_sequence(
     payload: SequenceContextPredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> SequenceBatchContextPredictionResponse:
     try:
         features_list = [item.features for item in payload.items]
@@ -834,6 +878,7 @@ def predict_context_sequence(
 @app.post("/predict/als/sequence", response_model=ALSSequencePredictionResponse)
 def predict_als_sequence(
     payload: ALSSequencePredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> ALSSequencePredictionResponse:
     try:
         scores = predict_als_scores([item.features for item in payload.items])
@@ -876,6 +921,7 @@ def predict_als_sequence(
 @app.post("/predict/als/watch/sequence", response_model=WatchALSSequencePredictionResponse)
 def predict_als_from_watch_sequence(
     payload: WatchALSSequencePredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> WatchALSSequencePredictionResponse:
     try:
         derived_features = derive_als_features_from_watch_sequence(
@@ -927,6 +973,7 @@ def predict_als_from_watch_sequence(
 )
 def predict_privacy_packets_from_watch_sequence(
     payload: WatchALSSequencePredictionRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> WatchPrivacyPacketSequenceResponse:
     try:
         derived_features = derive_als_features_from_watch_sequence(

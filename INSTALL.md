@@ -86,12 +86,13 @@ touch superblock-ui/.env.local
 New-Item superblock-ui\.env.local -ItemType File
 ```
 
-Open `.env.local` in VS Code and paste:
+Open `.env.local` in VS Code and paste the block below if you use the mock server in `mockagent/`.
+**For the real backend** use the contents of `superblock-ui/.env.local.example`: the routes have different names.
 
 ```
 VITE_MAPBOX_TOKEN=<token shared by Karthik>
 
-# Backend server
+# Mock server (mockagent/). For the real backend copy .env.local.example instead.
 VITE_API_BASE_URL=http://localhost:8000
 VITE_WS_URL=ws://localhost:8000/ws/tiles
 

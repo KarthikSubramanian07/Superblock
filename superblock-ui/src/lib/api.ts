@@ -1,4 +1,5 @@
 import type { Tile, Hotspot, Agent, SimResult, Intervention, DiagnosisResult, IngestionStatus } from '@/types'
+import { authFetch } from '@/lib/auth'
 
 const BASE     = (import.meta.env.VITE_API_BASE_URL      as string | undefined) ?? 'http://localhost:8000'
 const P_HEALTH   = (import.meta.env.VITE_API_PATH_HEALTH   as string | undefined) ?? '/health'
@@ -12,7 +13,7 @@ const P_INGESTION_STATUS = (import.meta.env.VITE_API_PATH_INGESTION_STATUS as st
 
 async function get<T>(path: string, timeoutMs = 3000): Promise<T | null> {
   try {
-    const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(timeoutMs) })
+    const res = await authFetch(`${BASE}${path}`, { signal: AbortSignal.timeout(timeoutMs) })
     if (!res.ok) return null
     return (await res.json()) as T
   } catch {
@@ -71,10 +72,10 @@ export async function fetchIngestionStatus(): Promise<IngestionStatus | null> {
 }
 
 export async function fetchDiagnosis(h3_index: string): Promise<DiagnosisResult | null> {
-  // Real backend returns { alerts: [...], alert_count: N } — map first alert to DiagnosisResult
+  // Real backend returns { alerts: [...], alert_count: N } — pick this tile's alert
   const data = await get<{ alerts: Array<{ h3_index: string; summary: string; primary_stressor: string; stressors: string[]; als_score: number; severity: string; recommended_action: string }> }>(P_DIAGNOSIS)
-  if (!data?.alerts?.length) return null
-  const alert = data.alerts.find(a => a.h3_index === h3_index) ?? data.alerts[0]
+  const alert = data?.alerts?.find(a => a.h3_index === h3_index)
+  if (!alert) return null
   return {
     h3_index: alert.h3_index,
     summary: alert.summary,
@@ -95,7 +96,7 @@ export interface NarrativeReport {
 
 export async function runLiveOrchestration(h3_index?: string): Promise<NarrativeReport | null> {
   try {
-    const res = await fetch(`${BASE}/agents/orchestrate/live`, {
+    const res = await authFetch(`${BASE}/agents/orchestrate/live`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ h3_index: h3_index ?? null }),
@@ -131,7 +132,7 @@ const INTERVENTION_ID_MAP: Record<string, string> = {
 export async function simulateIntervention(payload: { h3_index: string; intervention_id: string; als_before: number }): Promise<SimResult | null> {
   try {
     const intervention_type = INTERVENTION_ID_MAP[payload.intervention_id] ?? payload.intervention_id
-    const res = await fetch(`${BASE}${P_SIMULATE}`, {
+    const res = await authFetch(`${BASE}${P_SIMULATE}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ h3_index: payload.h3_index, intervention_type, intensity: 1.0, budget_usd: 0 }),

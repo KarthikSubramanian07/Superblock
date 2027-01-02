@@ -4,10 +4,12 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from app import model_loader
+from app.live_agent_bridge import _load_agent_module
 from app.session_state import als_scalar_store, edge_packet_store, session_smoother_store, watch_event_store
 from app.settings import get_settings
 from tests.test_training import make_prepared_frame
@@ -548,6 +550,34 @@ class ApiTests(unittest.TestCase):
         self.assertGreaterEqual(len(body["ingestion_results"]), 1)
         self.assertIn("ranked_plan", body)
         self.assertIn("narrative_report", body)
+        self.assertTrue(body["narrative_report"]["executive_summary"])
+        self.assertTrue(body["simulation_scenarios"])
+
+    def test_agents_orchestrate_live_without_a_key_calls_no_paid_api(self) -> None:
+        agents = [_load_agent_module("simulation_agent"), _load_agent_module("narrator_agent")]
+        self.client.post(
+            "/ingest/edge-packets",
+            json={
+                "packets": [
+                    {
+                        "user_id": "demo_user_01",
+                        "timestamp": "2026-04-24T10:15:30Z",
+                        "h3_index": "8929a1d7577ffff",
+                        "als_score": 0.82,
+                        "context": "walking",
+                        "noise_db": 72.0,
+                    }
+                ]
+            },
+        )
+        with (
+            patch.object(agents[0], "ASI_ONE_API_KEY", ""),
+            patch.object(agents[1], "ASI_ONE_API_KEY", ""),
+            patch("requests.post") as paid_call,
+        ):
+            response = self.client.post("/agents/orchestrate/live", json={})
+        self.assertEqual(response.status_code, 200)
+        paid_call.assert_not_called()
 
     def test_simulate_intervention(self) -> None:
         payload = {

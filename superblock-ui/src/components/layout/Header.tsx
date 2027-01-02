@@ -6,6 +6,7 @@ import {
   useIDKitRequest,
 } from '@worldcoin/idkit'
 import { useStore } from '@/store/useStore'
+import { isLoginConfigured, login } from '@/lib/auth'
 import { useState } from 'react'
 
 interface HeaderProps {
@@ -17,6 +18,7 @@ interface HeaderProps {
 
 export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo }: HeaderProps) {
   const isHumanVerified = useStore(s => s.isHumanVerified)
+  const needsLogin = useStore(s => s.needsLogin)
   const setHumanVerified = useStore(s => s.setHumanVerified)
   const [isOpen, setIsOpen] = useState(false)
   const [verifying, setVerifying] = useState(false)
@@ -89,13 +91,15 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
       ? 'Connecting'
       : isLive
         ? 'Live'
-        : 'Demo (offline)'
+        : needsLogin
+          ? 'Demo (login needed)'
+          : 'Demo (offline)'
 
   return (
     <header
-      className="flex items-center px-5 gap-4 flex-shrink-0"
+      className="flex flex-wrap sm:flex-nowrap items-center px-5 py-2 sm:py-0 gap-x-4 gap-y-2 flex-shrink-0"
       style={{
-        height: '56px',
+        minHeight: '56px',
         background: '#ffffff',
         borderBottom: '1px solid #e2e8f0',
       }}
@@ -109,7 +113,7 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
       </div>
 
       <div
-        className="flex items-center gap-2 px-2 py-0.5 rounded-md ml-2 sm:ml-4"
+        className="hidden sm:flex items-center gap-2 px-2 py-0.5 rounded-md ml-4"
         style={{ background: '#f5f3ff', border: '1px solid #ddd6fe' }}
         aria-label="ZETIC NPU available"
       >
@@ -117,10 +121,13 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
         <span className="flex h-1.5 w-1.5 rounded-full bg-violet-500" aria-hidden="true" />
       </div>
 
+      {/* Phones: World ID controls go on a second row */}
+      <div className="order-last basis-full sm:hidden" aria-hidden="true" />
+
       {/* World ID Verification */}
       {isHumanVerified ? (
         <div
-          className="flex items-center gap-2 px-2 py-0.5 rounded-md"
+          className="order-last sm:order-none flex items-center gap-2 px-2 py-0.5 rounded-md"
           style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}
           role="status"
         >
@@ -131,11 +138,12 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
         <>
           <button
             type="button"
+            className="order-last sm:order-none"
             onClick={() => open()}
             disabled={verifying}
             style={{
               fontSize: '0.7rem', fontWeight: 700, padding: '6px 12px',
-              minHeight: 32, borderRadius: '6px', background: '#000', color: '#fff',
+              minHeight: 32, whiteSpace: 'nowrap', borderRadius: '6px', background: '#000', color: '#fff',
               cursor: verifying ? 'wait' : 'pointer', border: 'none',
             }}
           >
@@ -144,11 +152,12 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
           {isDemoMode && (
             <button
               type="button"
+              className="order-last sm:order-none"
               onClick={() => { void handleDemoVerify() }}
               disabled={verifying}
               style={{
                 fontSize: '0.7rem', fontWeight: 700, padding: '6px 12px',
-                minHeight: 32, borderRadius: '6px', background: '#334155', color: '#fff',
+                minHeight: 32, whiteSpace: 'nowrap', borderRadius: '6px', background: '#334155', color: '#fff',
                 cursor: verifying ? 'wait' : 'pointer', border: 'none',
               }}
             >
@@ -229,10 +238,25 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
           {isDemoMode ? 'DEMO' : isConnecting ? 'CONNECTING…' : isLive ? 'LIVE' : 'DEMO'}
         </span>
         {!isDemoMode && !isConnecting && !isLive && (
-          <span style={{ color: '#64748b', fontSize: '0.65rem' }}>(offline)</span>
+          <span style={{ color: '#64748b', fontSize: '0.65rem' }}>{needsLogin ? '(log in)' : '(offline)'}</span>
         )}
         {isConnecting && <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>}
       </div>
+
+      {needsLogin && isLoginConfigured && (
+        <button
+          type="button"
+          className="order-last sm:order-none"
+          onClick={() => { void login() }}
+          style={{
+            fontSize: '0.7rem', fontWeight: 700, padding: '6px 12px',
+            minHeight: 32, whiteSpace: 'nowrap', borderRadius: '6px', background: '#4f46e5', color: '#fff',
+            cursor: 'pointer', border: 'none',
+          }}
+        >
+          Log in
+        </button>
+      )}
 
       {/* Demo toggle */}
       <div className="flex items-center gap-2">
