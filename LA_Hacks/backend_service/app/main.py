@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 load_dotenv()
 load_dotenv(Path(__file__).parent.parent / ".env.local", override=True)
 
-from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent_integration import (
@@ -26,7 +26,7 @@ from app.als_model_loader import (
     score_to_band,
 )
 from app.als_pipeline import derive_als_features_from_watch_sequence
-from app.edge_pipeline import aggregate_packets_to_tiles, build_privacy_packet
+from app.edge_pipeline import aggregate_packets_to_tiles, build_privacy_packet, parse_timestamp
 from app.edge_pipeline import build_agent_hotspots, build_history_buckets, build_hotspot_detail
 from app.feature_contract import (
     COMPONENT_ABS_LIMIT,
@@ -232,7 +232,7 @@ def _build_app_ingestion_contract() -> AppIngestionContractResponse:
 def _latest_edge_timestamp(packets: list[dict[str, object]]) -> object | None:
     if not packets:
         return None
-    return max(packet["timestamp"] for packet in packets)
+    return max(parse_timestamp(packet["timestamp"]) for packet in packets)
 
 
 @app.post("/verify-human")
@@ -519,7 +519,7 @@ def reset_demo_state(
 
 @app.get("/map/tiles/history", response_model=MapTileHistoryResponse)
 def get_map_tiles_history(
-    bucket_minutes: int = 60,
+    bucket_minutes: int = Query(60, ge=1, le=1440),
     limit: int = 24,
     _auth: dict = Depends(require_write_access),
 ) -> MapTileHistoryResponse:
@@ -690,7 +690,13 @@ async def map_tiles_websocket(websocket: WebSocket) -> None:
                     ).model_dump(mode="json")
                 )
                 last_seen_version = current_version
-            await asyncio.sleep(0.5)
+            # Waiting on receive() instead of sleeping is what notices a closed tab.
+            try:
+                message = await asyncio.wait_for(websocket.receive(), timeout=0.5)
+            except asyncio.TimeoutError:
+                continue
+            if message["type"] == "websocket.disconnect":
+                return
     except WebSocketDisconnect:
         return
 

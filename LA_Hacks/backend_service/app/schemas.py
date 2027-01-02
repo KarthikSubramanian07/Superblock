@@ -1,11 +1,20 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from datetime import datetime, timezone
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from app.feature_contract import validate_feature_payload
+
+
+def _assume_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+# A batch may mix timestamps with and without a zone; they must stay comparable.
+UtcDefaultDatetime = Annotated[datetime, AfterValidator(_assume_utc)]
+
 
 class WorldIDProof(BaseModel):
     merkle_root: Optional[str] = None
@@ -220,7 +229,7 @@ class WatchMetrics(BaseModel):
 class WatchEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    timestamp: datetime
+    timestamp: UtcDefaultDatetime
     location: WatchLocation
     metrics: WatchMetrics
 
@@ -254,7 +263,7 @@ class EdgeTelemetryPacket(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_id: str = Field(min_length=1, max_length=128)
-    timestamp: datetime
+    timestamp: UtcDefaultDatetime
     h3_index: str = Field(min_length=1)
     als_score: float = Field(ge=0.0, le=1.0)
     context: EdgeContext

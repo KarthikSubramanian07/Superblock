@@ -5,6 +5,8 @@ from copy import deepcopy
 from threading import Lock
 from typing import Deque
 
+from app.settings import get_settings
+
 
 class SessionSmootherStore:
     def __init__(self) -> None:
@@ -126,11 +128,12 @@ class EdgePacketStore:
     def clear(self) -> None:
         with self._lock:
             self._packets.clear()
-            self._version = 0
+            # Never reuse a version: a connected map would take the new data as already seen.
+            self._version += 1
 
     def total_packets(self) -> int:
         with self._lock:
             return len(self._packets)
 
 
-edge_packet_store = EdgePacketStore()
+edge_packet_store = EdgePacketStore(get_settings().max_edge_packets)
