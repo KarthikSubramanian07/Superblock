@@ -41,7 +41,7 @@ Our planet's future hangs in the balance, and one bold idea can tip the scales. 
 *   **Narrative**: "One Person, One Vote, One Signal."
 
 ### 5. Auth0 (AI Agent Security)
-*   **Secure Orchestration**: Outside demo mode, write routes, agent orchestration, predictions and personal watch data need an **Auth0** access token. The dashboard has no login of its own yet. See [SECURITY.md](../../SECURITY.md).
+*   **Secure Orchestration**: Outside demo mode, every route that returns health or location data and every write route needs an **Auth0** access token. The dashboard logs in with Auth0 when its `VITE_AUTH0_*` settings are filled in. See [SECURITY.md](../../SECURITY.md).
 
 ---
 

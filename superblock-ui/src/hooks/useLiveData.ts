@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useStore } from '@/store/useStore'
 import { checkHealth, fetchLiveTiles, fetchLiveHotspots } from '@/lib/api'
 import { createTileSocket } from '@/lib/socket'
+import { completeLogin } from '@/lib/auth'
 import { getMockTilesAtIndex } from '@/data/mock'
 import type { TileSocket } from '@/lib/socket'
 
@@ -13,6 +14,7 @@ export function useLiveData() {
   const setIsLive      = useStore(s => s.setIsLive)
   const setIsConnecting = useStore(s => s.setIsConnecting)
   const setTiles       = useStore(s => s.setTiles)
+  const setNeedsLogin  = useStore(s => s.setNeedsLogin)
 
   const socketRef   = useRef<TileSocket | null>(null)
   const pollRef     = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -27,7 +29,15 @@ export function useLiveData() {
     wsLiveRef.current = false
   }
 
+  // Back from the login page: continue in live mode, which is where login started.
   useEffect(() => {
+    completeLogin().then(loggedIn => {
+      if (loggedIn && useStore.getState().isDemoMode) useStore.getState().toggleDemoMode()
+    })
+  }, [])
+
+  useEffect(() => {
+    setNeedsLogin(false)
     if (isDemoMode) {
       teardown()
       setIsLive(false)
@@ -61,6 +71,12 @@ export function useLiveData() {
             wsLiveRef.current = false
             setIsLive(false)
           }
+        },
+        () => {
+          teardown()
+          setNeedsLogin(true)
+          setIsLive(false)
+          setTiles(getMockTilesAtIndex(useStore.getState().timeIndex))
         },
       )
 

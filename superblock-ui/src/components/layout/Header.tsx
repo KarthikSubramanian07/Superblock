@@ -6,6 +6,7 @@ import {
   useIDKitRequest,
 } from '@worldcoin/idkit'
 import { useStore } from '@/store/useStore'
+import { isLoginConfigured, login } from '@/lib/auth'
 import { useState } from 'react'
 
 interface HeaderProps {
@@ -17,6 +18,7 @@ interface HeaderProps {
 
 export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo }: HeaderProps) {
   const isHumanVerified = useStore(s => s.isHumanVerified)
+  const needsLogin = useStore(s => s.needsLogin)
   const setHumanVerified = useStore(s => s.setHumanVerified)
   const [isOpen, setIsOpen] = useState(false)
   const [verifying, setVerifying] = useState(false)
@@ -89,7 +91,9 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
       ? 'Connecting'
       : isLive
         ? 'Live'
-        : 'Demo (offline)'
+        : needsLogin
+          ? 'Demo (login needed)'
+          : 'Demo (offline)'
 
   return (
     <header
@@ -234,10 +238,25 @@ export default function Header({ isDemoMode, isLive, isConnecting, onToggleDemo 
           {isDemoMode ? 'DEMO' : isConnecting ? 'CONNECTING…' : isLive ? 'LIVE' : 'DEMO'}
         </span>
         {!isDemoMode && !isConnecting && !isLive && (
-          <span style={{ color: '#64748b', fontSize: '0.65rem' }}>(offline)</span>
+          <span style={{ color: '#64748b', fontSize: '0.65rem' }}>{needsLogin ? '(log in)' : '(offline)'}</span>
         )}
         {isConnecting && <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>}
       </div>
+
+      {needsLogin && isLoginConfigured && (
+        <button
+          type="button"
+          className="order-last sm:order-none"
+          onClick={() => { void login() }}
+          style={{
+            fontSize: '0.7rem', fontWeight: 700, padding: '6px 12px',
+            minHeight: 32, whiteSpace: 'nowrap', borderRadius: '6px', background: '#4f46e5', color: '#fff',
+            cursor: 'pointer', border: 'none',
+          }}
+        >
+          Log in
+        </button>
+      )}
 
       {/* Demo toggle */}
       <div className="flex items-center gap-2">

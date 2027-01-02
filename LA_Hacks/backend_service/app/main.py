@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -97,7 +98,7 @@ from app.session_state import (
 )
 from app.simulation import simulate_intervention
 from app.settings import get_settings
-from app.security import demo_mode_enabled, require_own_user_id, require_write_access
+from app.security import authorize_websocket, demo_mode_enabled, require_own_user_id, require_write_access
 from training.als_constants import ALS_FEATURE_NAMES
 from app.world_id import verify_world_id_proof, WorldIDProof
 
@@ -460,7 +461,9 @@ def get_planner_interventions():
 
 
 @app.get("/map/tiles", response_model=MapTilesResponse)
-def get_map_tiles() -> MapTilesResponse:
+def get_map_tiles(
+    _auth: dict = Depends(require_write_access),
+) -> MapTilesResponse:
     tiles = aggregate_packets_to_tiles(edge_packet_store.get_packets())
     return MapTilesResponse(tiles=tiles, tile_count=len(tiles))
 
@@ -546,7 +549,10 @@ def get_hotspot_detail(
 
 
 @app.get("/agents/hotspots", response_model=AgentHotspotsResponse)
-def get_agent_hotspots(limit: int = 10) -> AgentHotspotsResponse:
+def get_agent_hotspots(
+    limit: int = 10,
+    _auth: dict = Depends(require_write_access),
+) -> AgentHotspotsResponse:
     hotspots = build_agent_hotspots(edge_packet_store.get_packets(), limit=limit)
     return AgentHotspotsResponse(
         hotspots=[
@@ -558,7 +564,10 @@ def get_agent_hotspots(limit: int = 10) -> AgentHotspotsResponse:
 
 
 @app.get("/agents/diagnosis/red-zone-alerts", response_model=AgentRedZoneAlertsResponse)
-def get_agent_red_zone_alerts(limit: int = 10) -> AgentRedZoneAlertsResponse:
+def get_agent_red_zone_alerts(
+    limit: int = 10,
+    _auth: dict = Depends(require_write_access),
+) -> AgentRedZoneAlertsResponse:
     alerts = build_red_zone_alerts_for_agents(edge_packet_store.get_packets(), limit=limit)
     return AgentRedZoneAlertsResponse(
         alerts=[AgentRedZoneAlertResponse(**alert) for alert in alerts],
@@ -660,6 +669,7 @@ def orchestrate_live_agent_flow(
 @app.post("/simulate/intervention", response_model=SimulationResponse)
 def simulate_intervention_endpoint(
     payload: SimulationRequest,
+    _auth: dict = Depends(require_write_access),
 ) -> SimulationResponse:
     result = simulate_intervention(
         edge_packet_store.get_packets(),
@@ -679,7 +689,14 @@ async def map_tiles_websocket(websocket: WebSocket) -> None:
     last_seen_version = -1
 
     try:
+        expires_at = await authorize_websocket(websocket)
+        if expires_at is None:
+            await websocket.close(code=1008, reason="Login required")
+            return
         while True:
+            if time.time() >= expires_at:
+                await websocket.close(code=1008, reason="Login expired")
+                return
             current_version = edge_packet_store.get_version()
             if current_version != last_seen_version:
                 tiles = aggregate_packets_to_tiles(edge_packet_store.get_packets())

@@ -11,6 +11,8 @@ interface StoreState {
   isLive: boolean
   isConnecting: boolean
   isDemoMode: boolean
+  needsLogin: boolean
+  setNeedsLogin: (v: boolean) => void
   toggleDemoMode: () => void
   setIsLive: (live: boolean) => void
   setIsConnecting: (v: boolean) => void
@@ -62,6 +64,8 @@ export const useStore = create<StoreState>()((set, get) => ({
   isLive: false,
   isConnecting: false,
   isDemoMode: true,
+  needsLogin: false,
+  setNeedsLogin: (v: boolean) => set({ needsLogin: v }),
   toggleDemoMode: () => set(s => ({ isDemoMode: !s.isDemoMode })),
   setIsLive: async (live: boolean) => {
     set({ isLive: live })

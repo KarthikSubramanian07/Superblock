@@ -5,16 +5,17 @@ import { useStore } from './useStore'
 const [tileA, tileB] = getMockHotspotIds()
 const initial = useStore.getState()
 
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
 // Each request waits until the test answers it.
 let pending: { url: string; reply: (body: unknown) => void }[]
 
-function takeRequest(path: string) {
+async function takeRequest(path: string) {
+  await settle()
   const index = pending.findIndex(p => p.url.includes(path))
   expect(index, `no request for ${path}`).toBeGreaterThanOrEqual(0)
   return pending.splice(index, 1)[0]
 }
-
-const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const alertFor = (h3_index: string) => ({
   h3_index, summary: `about ${h3_index}`, primary_stressor: '', stressors: [],
@@ -45,7 +46,7 @@ test('picking another hotspot clears the finished simulation', async () => {
   s.setSelectedHex(tileA)
   s.setSelectedIntervention('parklet')
   const run = s.runSimulation()
-  takeRequest('/simulate').reply({ before: { avg_als: 0.8 }, after: { avg_als: 0.7 } })
+  ;(await takeRequest('/simulate')).reply({ before: { avg_als: 0.8 }, after: { avg_als: 0.7 } })
   await run
   expect(useStore.getState().simResult?.h3_index).toBe(tileA)
 
@@ -60,7 +61,7 @@ test('a simulation that finishes after switching hotspot is dropped', async () =
   const run = s.runSimulation()
   s.setSelectedHex(tileB)
   expect(useStore.getState().simRunning).toBe(false)
-  takeRequest('/simulate').reply({ before: { avg_als: 0.8 }, after: { avg_als: 0.7 } })
+  ;(await takeRequest('/simulate')).reply({ before: { avg_als: 0.8 }, after: { avg_als: 0.7 } })
   await run
   expect(useStore.getState().simResult).toBeNull()
 })
@@ -70,16 +71,16 @@ test('a diagnosis is shown only for the selected tile', async () => {
   useStore.setState({ isLive: true })
 
   s.setSelectedHex(tileA)
-  const slow = takeRequest('/red-zone-alerts')
+  const slow = await takeRequest('/red-zone-alerts')
   s.setSelectedHex(tileB)
-  takeRequest('/red-zone-alerts').reply({ alerts: [alertFor(tileA), alertFor(tileB)] })
+  ;(await takeRequest('/red-zone-alerts')).reply({ alerts: [alertFor(tileA), alertFor(tileB)] })
   await settle()
   slow.reply({ alerts: [alertFor(tileA)] })
   await settle()
   expect(useStore.getState().diagnosisResult?.h3_index).toBe(tileB)
 
   s.setSelectedHex(tileB)
-  takeRequest('/red-zone-alerts').reply({ alerts: [alertFor(tileA)] })
+  ;(await takeRequest('/red-zone-alerts')).reply({ alerts: [alertFor(tileA)] })
   await settle()
   expect(useStore.getState().diagnosisResult).toBeNull()
 })

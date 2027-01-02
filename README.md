@@ -51,9 +51,9 @@
 - [**ASI:One Skill**](./LA_Hacks/backend_service/scripts/asi1_superblock_skill.py): Discoverable chat agent for Agentverse.
 
 ### Demo vs production security
-Default is production posture (`DEMO_MODE` unset/`false`): write routes, raw watch data, predictions and
-single-tile details need an Auth0 login, and World ID rejects mocks. The dashboard's map averages stay open;
-[SECURITY.md](./SECURITY.md) has the full table.
+Default is production posture (`DEMO_MODE` unset/`false`): every route that returns health or location
+data needs an Auth0 login, as do write routes, and World ID rejects mocks. The dashboard has a "Log in" button
+for this; [SECURITY.md](./SECURITY.md) has the full table and the setup steps.
 For local hackathon/CI set `DEMO_MODE=true`. Rotate any credentials that ever appeared in git history
 (ASI / Mongo / agent seeds) using the checklist in [SECURITY.md](./SECURITY.md).
 GitHub secret scanning and push protection are enabled on this repo.
