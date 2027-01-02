@@ -3,6 +3,8 @@
 ## Why this exists
 
 Old commits (for example `0795c5b`, `bb6d34c`, `d89f150`) once contained live credentials in the tree.
+One ASI:One key stayed in `scripts/launch_omegaclaw.sh` long after the others were removed, so a key
+deleted elsewhere may still have been public until that file was fixed.
 Removing them from `main` does **not** erase them from git history. Anyone who cloned the repo
 could still recover them. Treat those values as public.
 
@@ -48,6 +50,11 @@ can be impersonated.
 If `ztc_live_...` was ever a real key, rotate it in the Melange dashboard and set
 `ZETIC_DEPLOYMENT_KEY` in env only.
 
+### Auth0 client secret
+An old `.env` file with an Auth0 client secret is still in git history.
+Open Auth0 → Applications → the affected application → Settings → **Rotate secret**, then put the new
+value in `.env.local` only.
+
 ### Auth0 (needed when DEMO_MODE=false)
 1. Create/open an Auth0 tenant → Applications → API (or SPA + API)
 2. Note:
@@ -66,6 +73,10 @@ GitHub **secret scanning** and **push protection** are enabled on this repo to c
 |---------|----------------------|---------------|
 | `DEMO_MODE` | `true` (explicit) | `false` (default if unset) |
 | Write routes (`/ingest/*`, `/demo/reset`, `/agents/orchestrate*`) | Open | Require Auth0 bearer |
+| Raw watch events (`GET /ingest/watch-events/{user_id}`: heart rate, sleep, exact GPS) | Open | Auth0 bearer whose subject equals `user_id` |
+| Predictions (`/predict/*`), single-tile detail, tile history, agent requests per tile | Open | Require Auth0 bearer |
+| Dashboard reads (`/map/tiles`, `/ws/map/tiles`, `/agents/hotspots`, `/agents/diagnosis/red-zone-alerts`, `/simulate/intervention`) | Open | **Open to anyone.** Averages per map tile; a tile with one contributor shows that person's score |
+| Status and counts (`/health`, `/demo/status`, `/agents`, `/mongo/stats`, model info) | Open | Open |
 | World ID `is_mock` | Allowed | Rejected |
 | Client `is_verified_human` | Ignored; server decides | Ignored; real proof required |
 | Agent seed fallbacks | Allowed | Env required |
@@ -91,6 +102,20 @@ DEMO_MODE=true
 
 CI already sets `DEMO_MODE=true`.
 
+The sample clients in `LA_Hacks/backend_service/scripts/` send `SUPERBLOCK_ACCESS_TOKEN` as the bearer
+token when it is set. A demo-mode backend needs no token.
+
+### Known limits
+
+- **World ID** proofs are checked against a staging app, and a used proof is not remembered. It does not
+  yet guarantee one person per user id.
+- **Edge packets are pseudonymous, not anonymous.** They hold a stable user id, exact time and map cell,
+  and MongoDB keeps them without an expiry date.
+- **`zetic_mac_edge_node.py --cloud-inference`** sends raw heart rate, wrist temperature, noise and effort
+  to ZETIC. Without the flag scoring is local.
+- The dashboard has no login, so its live-only actions (the narrator report) work only against a
+  demo-mode backend.
+
 ---
 
 ## 3. Optional: purge secrets from git history
@@ -108,6 +133,7 @@ with anyone who forked the repo.
 DEMO_MODE=false AUTH0_DOMAIN=example.auth0.com AUTH0_AUDIENCE=https://api.example \
   uvicorn app.main:app
 # POST /ingest/edge-packets without Bearer → 401
+# GET /ingest/watch-events/any-user without Bearer → 401
 
 # Local demo still works when opted in:
 DEMO_MODE=true uvicorn app.main:app

@@ -36,9 +36,13 @@ export function useLiveData() {
       return
     }
 
+    // A reply that arrives after switching back to demo must not go live again.
+    let cancelled = false
+
     // 1. Health check — show "Connecting…" while we probe the backend
     setIsConnecting(true)
     checkHealth().then(healthy => {
+      if (cancelled) return
       setIsConnecting(false)
       if (!healthy) {
         setIsLive(false)
@@ -63,13 +67,14 @@ export function useLiveData() {
       // 3. REST polling as backup (runs alongside WS; WS takes priority via wsLiveRef)
       async function poll() {
         if (wsLiveRef.current) return // WS is live — skip REST
-        const tiles = await fetchLiveTiles(timeIndex)
+        const tiles = await fetchLiveTiles(useStore.getState().timeIndex)
+        if (cancelled || wsLiveRef.current) return
         if (tiles) {
           setIsLive(true)
           setTiles(tiles)
         } else {
           setIsLive(false)
-          setTiles(getMockTilesAtIndex(timeIndex))
+          setTiles(getMockTilesAtIndex(useStore.getState().timeIndex))
         }
       }
 
@@ -78,18 +83,23 @@ export function useLiveData() {
 
       // 4. Fetch live hotspot list once (enriches the store for future clicks)
       fetchLiveHotspots().then(hotspots => {
-        if (hotspots?.length) useStore.getState().setLiveHotspots(hotspots)
+        if (!cancelled && hotspots?.length) useStore.getState().setLiveHotspots(hotspots)
       })
     })
 
-    return teardown
+    return () => {
+      cancelled = true
+      teardown()
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDemoMode])
 
   // When the user scrubs the time slider in live mode, fetch that hour from REST
   useEffect(() => {
     if (isDemoMode || wsLiveRef.current) return
+    let cancelled = false
     fetchLiveTiles(timeIndex).then(tiles => {
+      if (cancelled || wsLiveRef.current) return
       if (tiles) {
         setIsLive(true)
         setTiles(tiles)
@@ -97,6 +107,7 @@ export function useLiveData() {
         setTiles(getMockTilesAtIndex(timeIndex))
       }
     })
+    return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeIndex, isDemoMode])
 }

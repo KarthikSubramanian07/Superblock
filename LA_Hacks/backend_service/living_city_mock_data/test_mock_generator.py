@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from statistics import mean
 
-from scripts.generate_mock_events import (
+from generate_mock_events import (
     HOTSPOTS,
     HOTSPOT_RADIUS_M,
     METRIC_KEYS,

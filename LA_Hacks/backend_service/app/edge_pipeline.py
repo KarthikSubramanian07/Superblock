@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from app.spatial import H3_RESOLUTION, geo_to_h3
 
 RED_ZONE_THRESHOLD = 0.66
+EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def derive_context_from_watch_metrics(metrics: dict[str, float]) -> str:
@@ -75,13 +76,14 @@ def aggregate_packets_to_tiles(packets: list[dict[str, object]]) -> list[dict[st
     return tiles
 
 
-def _parse_timestamp(raw_timestamp: object) -> datetime:
+def parse_timestamp(raw_timestamp: object) -> datetime:
     if isinstance(raw_timestamp, datetime):
-        return raw_timestamp.astimezone(timezone.utc)
-    text = str(raw_timestamp)
-    if text.endswith("Z"):
-        text = text.replace("Z", "+00:00")
-    return datetime.fromisoformat(text).astimezone(timezone.utc)
+        timestamp = raw_timestamp
+    else:
+        timestamp = datetime.fromisoformat(str(raw_timestamp).replace("Z", "+00:00"))
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(timezone.utc)
 
 
 def build_history_buckets(
@@ -89,13 +91,11 @@ def build_history_buckets(
     bucket_minutes: int,
     limit: int,
 ) -> list[dict[str, object]]:
+    bucket_size = timedelta(minutes=bucket_minutes)
     grouped: dict[datetime, list[dict[str, object]]] = defaultdict(list)
     for packet in packets:
-        timestamp = _parse_timestamp(packet["timestamp"])
-        bucket_start = timestamp.replace(second=0, microsecond=0)
-        bucket_start -= timedelta(
-            minutes=bucket_start.minute % bucket_minutes,
-        )
+        timestamp = parse_timestamp(packet["timestamp"])
+        bucket_start = timestamp - (timestamp - EPOCH) % bucket_size
         grouped[bucket_start].append(packet)
 
     buckets = [
@@ -120,7 +120,7 @@ def build_hotspot_detail(
         return None
 
     tile = aggregate_packets_to_tiles(matching)[0]
-    latest_timestamp = max(_parse_timestamp(packet["timestamp"]) for packet in matching)
+    latest_timestamp = max(parse_timestamp(packet["timestamp"]) for packet in matching)
     context_counter = Counter(str(packet["context"]) for packet in matching)
     return {
         **tile,

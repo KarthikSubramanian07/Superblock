@@ -16,8 +16,9 @@
 
 ### 📱 ZETIC (On-Device AI) — NPU-First
 *   **Melange SDK Integration**: Model deployed to ZETIC Melange platform (`winnerkarthik/superblock-stressnet v1`).
-*   **REST API Integration**: Edge node uses ZETIC REST API for inference with CPU fallback.
-*   **Note**: Full on-device Melange SDK requires mobile app (iOS/Android) for on-device NPU inference. Current implementation uses REST API from backend for hackathon demo.
+*   **Edge node script**: Scores on the local CPU with ONNX Runtime by default. With `--cloud-inference` (and `ZETIC_DEPLOYMENT_KEY`) it calls the ZETIC REST API instead, which sends raw heart rate, wrist temperature, noise and effort to ZETIC.
+*   **Note**: There is no phone or watch app in this repository. NPU inference needs a mobile app with the Melange SDK; the script only stands in for the phone.
+*   **What a packet contains**: a stress score, movement type, noise level, exact time, a map cell about 350 m across and a stable user id. That is pseudonymous, not anonymous: it holds no raw heart rate or temperature, but one user's packets can be linked together.
 *   **Performance**: Model optimized for NPU deployment with <50ms latency benchmarks.
 
 ### 🤖 Fetch.ai (Agentverse & ASI:One)
@@ -29,7 +30,8 @@
 ### 🆔 World ID (Proof of Human)
 *   **Intent**: Use World ID so ingest can prefer verified unique humans.
 *   **Hackathon note**: Opt in with `DEMO_MODE=true` to accept mock proofs. Default is fail-closed.
-*   **Why It Matters**:
+*   **Limits today**: The backend checks proofs against a World ID *staging* app and does not remember which proof was already used, so one person can still send many packets or use several user ids. The "Verify with World ID" button in the dashboard does not open a dialog yet; only "Demo verify" works.
+*   **What it is meant to give once finished**:
     1. Prevents bot/sybil attacks on citizen sensor data - ensures each data point comes from a real human
     2. Fair resource allocation - prevents gaming of intervention prioritization
     3. Trust in public infrastructure - citizens can trust data driving city decisions comes from real humans
@@ -49,7 +51,9 @@
 - [**ASI:One Skill**](./LA_Hacks/backend_service/scripts/asi1_superblock_skill.py): Discoverable chat agent for Agentverse.
 
 ### Demo vs production security
-Default is production posture (`DEMO_MODE` unset/`false`): write routes need Auth0, World ID rejects mocks.
+Default is production posture (`DEMO_MODE` unset/`false`): write routes, raw watch data, predictions and
+single-tile details need an Auth0 login, and World ID rejects mocks. The dashboard's map averages stay open;
+[SECURITY.md](./SECURITY.md) has the full table.
 For local hackathon/CI set `DEMO_MODE=true`. Rotate any credentials that ever appeared in git history
 (ASI / Mongo / agent seeds) using the checklist in [SECURITY.md](./SECURITY.md).
 GitHub secret scanning and push protection are enabled on this repo.

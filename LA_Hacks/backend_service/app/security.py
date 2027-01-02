@@ -1,4 +1,4 @@
-"""Shared auth and demo-mode helpers for mutating API routes."""
+"""Shared auth and demo-mode helpers for protected API routes."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def require_write_access(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_bearer),
 ) -> dict:
     """
-    Gate write/control routes.
+    Gate write/control routes and reads that return health or location data.
 
     - DEMO_MODE=true (explicit opt-in): allow unauthenticated local/demo use.
     - DEMO_MODE=false (default): require a valid Auth0 bearer token when Auth0 is configured;
@@ -44,3 +44,16 @@ def require_write_access(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return get_auth0_user(credentials)
+
+
+def require_own_user_id(
+    user_id: str,
+    claims: dict = Depends(require_write_access),
+) -> dict:
+    """Raw watch data is readable only by the account whose Auth0 subject is the user_id."""
+    if not demo_mode_enabled() and claims.get("sub") != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only read your own watch events",
+        )
+    return claims

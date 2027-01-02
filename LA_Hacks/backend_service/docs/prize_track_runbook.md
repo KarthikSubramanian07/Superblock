@@ -85,6 +85,7 @@ uvicorn app.main:app --reload
 ### 2. Run the uAgent bridge
 
 ```bash
+export INGESTION_AGENT_SEED="<your own random phrase>"  # or DEMO_MODE=true for the public demo seed
 python3 scripts/run_ingestion_uagent.py
 ```
 

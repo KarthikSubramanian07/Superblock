@@ -71,10 +71,10 @@ export async function fetchIngestionStatus(): Promise<IngestionStatus | null> {
 }
 
 export async function fetchDiagnosis(h3_index: string): Promise<DiagnosisResult | null> {
-  // Real backend returns { alerts: [...], alert_count: N } — map first alert to DiagnosisResult
+  // Real backend returns { alerts: [...], alert_count: N } — pick this tile's alert
   const data = await get<{ alerts: Array<{ h3_index: string; summary: string; primary_stressor: string; stressors: string[]; als_score: number; severity: string; recommended_action: string }> }>(P_DIAGNOSIS)
-  if (!data?.alerts?.length) return null
-  const alert = data.alerts.find(a => a.h3_index === h3_index) ?? data.alerts[0]
+  const alert = data?.alerts?.find(a => a.h3_index === h3_index)
+  if (!alert) return null
   return {
     h3_index: alert.h3_index,
     summary: alert.summary,

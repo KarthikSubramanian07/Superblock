@@ -3,6 +3,8 @@ from uuid import uuid4
 import os
 import requests
 
+from api_auth import auth_headers
+
 from uagents import Agent, Context, Protocol
 from uagents_core.contrib.protocols.chat import (
    ChatAcknowledgement,
@@ -42,48 +44,36 @@ def create_text_chat(text: str) -> ChatMessage:
         content=content,
     )
 
-DEMO_NARRATIVE = """🌆 **Superblock Climate Intelligence Report — Downtown LA (DTLA)**
-
-📍 **Active Heat Island Detected**: Tile 8829a1c9fffffff (4th St & Grand Ave)
-🌡️ **Thermal Stress Score**: 0.87 (CRITICAL RED ZONE)
-👥 **Citizens Affected**: 2,847 verified humans (World ID confirmed)
-⚡ **Grid Load**: +34% above baseline — HVAC systems overloaded
-
-**AI Diagnosis** (Confidence: 94%):
-Urban Heat Island driven by concrete heat retention, low tree canopy (<8%), and traffic idling. Peak biometric stress detected 12:00–15:00 PST. Citizens reporting cardiac and respiratory strain.
-
-**Recommended Interventions** (ranked by Biological Relief Coefficient):
-1. 🌳 **Shade Canopy Network** — BRC: 0.73 | Cost: $42,000 | Deploy: 3 days
-   → Reduces surface temp by 4.2°C, saves 31 mJ/citizen/cycle on HVAC
-2. 🌿 **Vertical Garden Panels** — BRC: 0.61 | Cost: $28,500 | Deploy: 7 days
-   → Evapotranspiration cooling, PM2.5 reduction by 22%
-3. 🛣️ **Cool Pavement Treatment** — BRC: 0.54 | Cost: $18,000 | Deploy: 1 day
-   → Reflective coating drops ambient temp 2.8°C in 500m radius
-
-**Simulation**: With Shade Canopy deployed, projected 137x NPU-accelerated stress score reduction from 0.87 → 0.31 within 48 hours.
-
-💾 Data persisted: 17,952 anonymized edge packets in MongoDB Atlas | Privacy: 100% raw biometrics discarded on-device."""
+BACKEND_UNAVAILABLE = (
+    "I can't reach the Superblock backend right now, so I have no current heat or stress "
+    "data to report. Please try again later."
+)
 
 def query_backend_orchestration() -> str:
     """Queries the FastAPI backend to get the latest city intervention plan."""
     try:
         # Calls the backend to orchestrate the AI agents (diagnosis -> simulation -> planning)
-        response = requests.post("http://127.0.0.1:8000/agents/orchestrate/internal", json={}, timeout=30)
-        if response.status_code == 200:
-            data = response.json()
-            narrative = data.get("narrative", "")
-            if not narrative:
-                # Fallback if narrative is missing
-                plan = data.get("plan", {})
-                best = plan.get("best_intervention", "Unknown")
-                reason = plan.get("reasoning", "No reason provided")
-                narrative = f"Based on the latest data, the recommended intervention is {best}. Reasoning: {reason}"
-            return narrative
-        else:
-            # Return demo narrative when no live data is available
-            return DEMO_NARRATIVE
-    except Exception as e:
-        return DEMO_NARRATIVE
+        response = requests.post(
+            "http://127.0.0.1:8000/agents/orchestrate/internal",
+            json={},
+            headers=auth_headers(),
+            timeout=30,
+        )
+        if response.status_code == 404:
+            return "There are no stress hotspots to report: the backend holds no sensor data yet."
+        response.raise_for_status()
+        data = response.json()
+        summary = data["narrative_summary"]
+        ranked = data["ranked_plan"]["ranked_interventions"]
+    except (requests.RequestException, ValueError, KeyError) as e:
+        print(f"Backend orchestration failed: {e}")
+        return BACKEND_UNAVAILABLE
+
+    lines = [summary["executive_summary"], summary["next_steps"]]
+    if ranked:
+        top = ranked[0]
+        lines.insert(1, f"Estimated cost: ${top['implementation_cost']:,.0f}. {top['description']}")
+    return "\n\n".join(lines)
 
 # Handle incoming chat messages
 @chat_proto.on_message(ChatMessage)

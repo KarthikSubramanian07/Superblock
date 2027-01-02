@@ -132,6 +132,8 @@ class AgentOrchestrator:
     
     async def query_asi_one(self, prompt: str) -> str:
         """Query ASI:One API"""
+        if not ASI_ONE_API_KEY:
+            raise RuntimeError("Set ASI_ONE_API_KEY before running the orchestrator")
         headers = {
             "Authorization": f"Bearer {ASI_ONE_API_KEY}",
             "Content-Type": "application/json",

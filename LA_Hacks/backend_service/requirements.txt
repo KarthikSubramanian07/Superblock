@@ -6,7 +6,8 @@ httpx>=0.27,<1.0
 # Data & ML
 numpy>=1.26,<3.0
 pandas>=2.2,<3.0
-scikit-learn>=1.5,<2.0
+# Must match the version that wrote artifacts/*.joblib; retrain before changing it.
+scikit-learn==1.8.0
 joblib>=1.4,<2.0
 lightgbm>=4.5,<5.0
 

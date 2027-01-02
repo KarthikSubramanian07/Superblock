@@ -22,18 +22,15 @@ def superblock_analyze(query: str = "analyze hotspots", timeout: int = 30) -> st
 
         # Build a readable summary
         h3 = data.get("selected_h3_index", "unknown")
-        diag = data.get("diagnosis_result", data.get("diagnosis_alert", {}))
-        failure = diag.get("failure_mode", "Unknown")
+        diag = data.get("diagnosis_alert", {})
+        stressor = diag.get("primary_stressor", "Unknown")
         severity = diag.get("severity", "unknown")
         als = diag.get("avg_als", 0)
 
-        sim = data.get("simulation_scenarios", data.get("simulation_request", {}))
         plan = data.get("ranked_plan", {})
-        narrative = data.get("narrative_report", {})
+        narrative = data.get("narrative_summary", {})
 
-        # Get recommendations
-        recs = diag.get("recommendations", [])
-        rec_text = "; ".join(recs[:3]) if recs else "No recommendations yet"
+        rec_text = narrative.get("recommendations", "No recommendations yet")
 
         # Get top intervention
         ranked = plan.get("ranked_interventions", [])
@@ -46,7 +43,7 @@ def superblock_analyze(query: str = "analyze hotspots", timeout: int = 30) -> st
             f"🏙️ SUPERBLOCK URBAN STRESS ANALYSIS\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"📍 Tile: {h3}\n"
-            f"🔴 Failure Mode: {failure}\n"
+            f"🔴 Main Stressor: {stressor}\n"
             f"⚠️  Severity: {severity}\n"
             f"📊 Avg Stress (ALS): {als:.3f}\n"
             f"💡 Top Intervention: {top_intervention}\n"

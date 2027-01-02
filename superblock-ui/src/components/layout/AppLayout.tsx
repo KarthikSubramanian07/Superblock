@@ -65,7 +65,7 @@ export default function AppLayout() {
         </div>
         <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
       </main>
-      <TimeSlider value={timeIndex} onChange={setTimeIndex} />
+      <TimeSlider value={timeIndex} onChange={setTimeIndex} isLive={isLive} />
     </div>
   )
 }

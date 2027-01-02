@@ -8,6 +8,8 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+from api_auth import auth_headers
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
@@ -83,7 +85,7 @@ def main() -> None:
             payload["session_id"] = args.session_id
             payload["smoothing_window"] = args.smoothing_window
 
-        response = requests.post(args.url, json=payload, timeout=30)
+        response = requests.post(args.url, json=payload, headers=auth_headers(), timeout=30)
         response.raise_for_status()
 
         print(f"row_index: {index}")

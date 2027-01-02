@@ -21,10 +21,9 @@ Our planet's future hangs in the balance, and one bold idea can tip the scales. 
 *   **The Impact**: Every 1°C reduction in a "Red Zone" results in a massive decrease in building HVAC energy demand, optimizing the city's energy grid and cutting carbon emissions.
 
 ### 2. ZETIC (On-Device AI) — 1st Place Contender
-*   **On-Device Core**: Our **ALS (Adjusted Life Stress)** model runs natively on the **Apple Neural Engine (NPU)** using **ZETIC Melange**.
-*   **Performance**: Validated at **0.00ms latency** on iPhone 16 Pro / Galaxy S25.
-*   **Zero-Knowledge Privacy**: $0\%$ of raw biometric data (HR, Temp) leaves the device. The local NPU purges sensitive biometrics immediately, sending only anonymous "Stress Scores" to the cloud.
-*   **Validation**: Every packet is marked with `inference_engine: ZETIC_Melange_NPU`, proving system-level edge thinking.
+*   **Model**: Our **ALS (Adjusted Life Stress)** model is exported for **ZETIC Melange**, whose dashboard reported **0.00ms latency** on iPhone 16 Pro / Galaxy S25. This repository has no phone app; `scripts/zetic_mac_edge_node.py` stands in for the device and runs the model on the CPU.
+*   **Privacy**: By default the script scores locally and sends a stress score, movement type, noise level, time, map cell and user id. Raw heart rate and temperature stay on the machine. With `--cloud-inference` they are sent to the ZETIC REST API.
+*   **Packet label**: `inference_engine` says where the score was computed (`onnxruntime_cpu` or `ZETIC_Melange_REST`). It is set by the sender and proves nothing by itself.
 
 ### 3. Fetch.ai (Agentverse & ASI:One)
 *   **6-Agent Orchestration**: A sophisticated workflow discoverable via the **Fetch.ai Almanac**:
@@ -38,15 +37,17 @@ Our planet's future hangs in the balance, and one bold idea can tip the scales. 
 
 ### 4. World ID (Proof of Human)
 *   **Sybil Resistance**: In a decentralized sensor network, "Bots" could fake stress data to manipulate city budgets.
-*   **Humanity Verification**: We use **World ID (IDKit)** to ensure every data packet comes from a verified unique human, without revealing their identity.
+*   **Humanity Verification**: Outside demo mode every packet needs a **World ID** proof. Uniqueness is not enforced yet: the backend uses a staging app and does not remember used proofs.
 *   **Narrative**: "One Person, One Vote, One Signal."
 
 ### 5. Auth0 (AI Agent Security)
-*   **Secure Orchestration**: We use **Auth0** to manage identities and secure interactions between human stakeholders and our autonomous AI agents, ensuring that urban planning decisions are signed and authorized.
+*   **Secure Orchestration**: Outside demo mode, write routes, agent orchestration, predictions and personal watch data need an **Auth0** access token. The dashboard has no login of its own yet. See [SECURITY.md](../../SECURITY.md).
 
 ---
 
 ## 🛠️ Technical Workflow
+
+This is the intended product flow. In this repository steps 1 to 3 are simulated with synthetic watch data.
 
 1.  **Edge Sensing**: Apple Watch collects signals (HRV, Temp, Noise, Motion).
 2.  **NPU Inference**: **ZETIC Melange** converts signals into a privacy-safe **ALS Score** locally.
@@ -64,13 +65,21 @@ Our planet's future hangs in the balance, and one bold idea can tip the scales. 
 ```bash
 cd LA_Hacks/backend_service
 pip install -r requirements.txt
-python3 scripts/asi1_superblock_skill.py # Start the ASI:One Agent
+cp .env.local.example .env.local         # Set DEMO_MODE=true for a local demo; keys are optional there
 uvicorn app.main:app --reload            # Start the Climate Intelligence Engine
 ```
 
+The ASI:One chat agent is optional. It needs the backend running, `AGENT_SEED` (your own random phrase)
+and `AGENT_ENDPOINT` (a public HTTPS `/submit` URL):
+```bash
+python3 scripts/asi1_superblock_skill.py
+```
+
+Run the tests with `pip install pytest && DEMO_MODE=true python -m pytest tests living_city_mock_data`.
+
 ### Edge Simulator (ZETIC Proof)
 ```bash
-# Run the professional Zetic NPU Simulator
+# Scores synthetic watch data locally and sends the results to the backend
 python3 scripts/zetic_mac_edge_node.py
 ```
 
@@ -84,10 +93,13 @@ npm run dev
 ---
 
 ## 📈 Performance Benchmarks
+
+Figures from the hackathon; this repository has no script that reproduces the NPU numbers.
+
 *   **NPU Latency**: 0.02ms (via Zetic Melange)
 *   **CPU Latency**: 2.74ms
 *   **Efficiency Gain**: **137x** performance boost on the edge.
-*   **Privacy Score**: 100% (Zero raw biometrics transmitted).
+*   **Privacy**: No raw heart rate or temperature in the packets; see the ZETIC section for what is sent.
 
 ---
 

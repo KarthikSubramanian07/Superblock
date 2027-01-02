@@ -10,11 +10,12 @@ import numpy as np
 import onnxruntime as ort
 import requests
 
+from api_auth import auth_headers
+
 # ─────────────────────────────────────────────────────────────────────────────
 # ZETIC MELANGE CONFIGURATION
 # ─────────────────────────────────────────────────────────────────────────────
-# These values are from the deployed model on ZETIC Melange platform
-ZETIC_MODEL_ID = "dev_a0a34b8ed1a24f8a8c2889342902f744"
+# Model deployed on ZETIC Melange. Only contacted with --cloud-inference.
 ZETIC_MODEL_NAME = "winnerkarthik/superblock-stressnet"
 ZETIC_MODEL_VERSION = "v1"
 ZETIC_API_BASE = "https://melange.zetic.ai/api/v1"
@@ -31,37 +32,54 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data", default="living_city_mock_data/mock_events.json")
     parser.add_argument("--endpoint", default="http://localhost:8000/ingest/edge-packets")
     parser.add_argument("--speed", type=float, default=0.2)
+    parser.add_argument(
+        "--cloud-inference",
+        action="store_true",
+        help="Send raw heart rate, wrist temperature, noise and effort to ZETIC's "
+             "REST API for scoring. Needs ZETIC_DEPLOYMENT_KEY. Default: score locally.",
+    )
     return parser
+
+def infer_in_cloud(features):
+    """Returns the score, or None when the API cannot be used."""
+    try:
+        response = requests.post(
+            f"{ZETIC_API_BASE}/models/{ZETIC_MODEL_NAME}/inference",
+            json={"inputs": [features]},
+            headers={"Authorization": f"Bearer {ZETIC_DEPLOYMENT_KEY}"},
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        return float(response.json()["outputs"][0][0])
+    except Exception as e:
+        print(f"⚠️  [ZETIC API] Error: {e}, scoring locally instead")
+        return None
 
 def main():
     args = build_parser().parse_args()
+    if args.cloud_inference and not ZETIC_DEPLOYMENT_KEY:
+        raise SystemExit("Set ZETIC_DEPLOYMENT_KEY before using --cloud-inference.")
 
     print("\n" + "━" * 65)
     print(" ⚡ ZETIC MELANGE — CLIMATE INTELLIGENCE EDGE ENGINE")
-    print(f" � Model ID       : {ZETIC_MODEL_ID}")
     print(f" � Model Name     : {ZETIC_MODEL_NAME}")
     print(f" � Version        : {ZETIC_MODEL_VERSION}")
-    print(" 🌐 API Base       : ZETIC Melange REST API")
     print("━" * 65)
 
-    # Use ZETIC REST API for inference (deployed model)
-    use_zetic_api = bool(ZETIC_DEPLOYMENT_KEY)
-    if use_zetic_api:
-        print("✅ [ZETIC] Using deployed model via REST API")
-        print(f"✅ [ZETIC] Model deployed at: {ZETIC_API_BASE}/models/{ZETIC_MODEL_NAME}/inference")
+    if args.cloud_inference:
+        print("☁️  [ZETIC] Cloud inference: raw readings are sent to the ZETIC REST API")
     else:
-        print("⚠️  [ZETIC] ZETIC_DEPLOYMENT_KEY not set — using local ONNX CPU fallback")
-        # Fallback to ONNX Runtime
-        try:
-            session = ort.InferenceSession(
-                args.onnx_model,
-                providers=["CPUExecutionProvider"],
-            )
-            input_name = session.get_inputs()[0].name
-            print(f"✅ [SYSTEM] ONNX Runtime Initialized (CPU fallback)")
-        except Exception as e:
-            print(f"❌ [ERROR] Model failure: {e}")
-            return
+        print("✅ [SYSTEM] Local inference: raw heart rate and temperature stay on this machine")
+    try:
+        session = ort.InferenceSession(
+            args.onnx_model,
+            providers=["CPUExecutionProvider"],
+        )
+        input_name = session.get_inputs()[0].name
+        print("✅ [SYSTEM] ONNX Runtime Initialized (CPU)")
+    except Exception as e:
+        print(f"❌ [ERROR] Model failure: {e}")
+        return
 
     # Load Data
     try:
@@ -72,7 +90,7 @@ def main():
         print(f"❌ [ERROR] Stream failure: {e}")
         return
 
-    print("\n--- STARTING SECURE ZERO-KNOWLEDGE CLIMATE PIPELINE ---\n")
+    print("\n--- STARTING CLIMATE PIPELINE ---\n")
     
     user_data = all_users_data[0]
     user_id = user_data["user_id"]
@@ -84,7 +102,7 @@ def main():
         metrics = event["metrics"]
         lat, lng = event["location"]["lat"], event["location"]["lng"]
         
-        # 1. Local Inference (The ZETIC part)
+        # 1. Inference
         features = [45.0, 50.0, 20.0, float(metrics.get("heart_rate", 70)), 5.0,
                     float(metrics.get("wrist_temperature", 0.1)),
                     float(metrics.get("environmental_sound_level", 40)),
@@ -92,36 +110,14 @@ def main():
 
         start_time = time.perf_counter()
 
-        if use_zetic_api:
-            # Use ZETIC REST API for deployed model inference
-            try:
-                response = requests.post(
-                    f"{ZETIC_API_BASE}/models/{ZETIC_MODEL_NAME}/inference",
-                    json={"inputs": [features]},
-                    headers={"Authorization": f"Bearer {ZETIC_DEPLOYMENT_KEY}"},
-                    timeout=5.0
-                )
-                if response.status_code == 200:
-                    result = response.json()
-                    als_score = float(result.get("outputs", [[0.5]])[0][0])
-                    print(f"✅ [ZETIC API] Inference successful")
-                else:
-                    print(f"⚠️  [ZETIC API] Failed: {response.status_code}, falling back to CPU")
-                    # Fallback to ONNX CPU
-                    features_np = np.array(features, dtype=np.float32).reshape(1, -1)
-                    result = session.run(None, {input_name: features_np})
-                    als_score = float(np.squeeze(result[0]))
-            except Exception as e:
-                print(f"⚠️  [ZETIC API] Error: {e}, falling back to CPU")
-                # Fallback to ONNX CPU
-                features_np = np.array(features, dtype=np.float32).reshape(1, -1)
-                result = session.run(None, {input_name: features_np})
-                als_score = float(np.squeeze(result[0]))
-        else:
-            # ONNX CPU fallback
+        als_score = infer_in_cloud(features) if args.cloud_inference else None
+        scored_in_cloud = als_score is not None
+        if not scored_in_cloud:
             features_np = np.array(features, dtype=np.float32).reshape(1, -1)
             result = session.run(None, {input_name: features_np})
             als_score = float(np.squeeze(result[0]))
+        # Same clamp as the backend's predict_als_scores; it rejects scores outside 0-1.
+        als_score = min(1.0, max(0.0, als_score))
 
         latency_ms = (time.perf_counter() - start_time) * 1000
         
@@ -138,17 +134,18 @@ def main():
         # 4. Local Spatial Indexing
         h3_index = getattr(h3, "latlng_to_cell", getattr(h3, "geo_to_h3", None))(lat, lng, 9)
         
-        # 5. Privacy Shield (The Zero-Knowledge Step)
-        print(f"🛡️  [ZETIC SHIELD] Step {i+1}: Zero-Knowledge Proof Active")
-        if use_zetic_api:
-            print(f"   ⚡ Latency: {latency_ms:.2f}ms (ZETIC REST API - NPU-Optimized)")
+        # 5. Report
+        print(f"📊 [EDGE NODE] Step {i+1}")
+        if scored_in_cloud:
+            print(f"   ⚡ Latency: {latency_ms:.2f}ms (ZETIC REST API)")
         else:
-            print(f"   ⚡ Latency: {latency_ms:.2f}ms (vs {cpu_simulated_latency}ms CPU) | {performance_gain:.1f}x Gain")
-        print(f"   🌱 Energy Efficiency: {energy_saved:.2f} mJ saved vs cloud/cpu-heavy approach")
-        print(f"   🗑️  Discarding raw biometrics: HR={metrics['heart_rate']} bpm, Noise={metrics['environmental_sound_level']} dB")
-        print(f"   ✅ ALS Score: {als_score:.3f} (Anonymized Context)")
+            print(f"   ⚡ Latency: {latency_ms:.2f}ms (reference CPU run: {cpu_simulated_latency}ms) | {performance_gain:.1f}x")
+        print(f"   🌱 Energy estimate: {energy_saved:.2f} mJ saved vs cloud/cpu-heavy approach")
+        if not args.cloud_inference:
+            print("   🗑️  Discarding raw heart rate and wrist temperature")
+        print(f"   ✅ ALS Score: {als_score:.3f}")
         
-        # 6. Construct Anonymized Packet
+        # 6. Construct the packet (pseudonymous: stable user id, time and map tile)
         packet = {
             "user_id": user_id,
             "timestamp": event["timestamp"],
@@ -156,19 +153,17 @@ def main():
             "als_score": als_score,
             "context": "walking" if metrics.get("walking_speed", 0) > 0.01 else "stationary",
             "noise_db": metrics.get("environmental_sound_level", 0.0),
-            "inference_engine": "ZETIC_Melange_NPU"
+            "inference_engine": "ZETIC_Melange_REST" if scored_in_cloud else "onnxruntime_cpu"
         }
         
         # 7. Cloud Sync
-        headers = {"X-ZETIC-NPU": "Enabled", "X-Inference-Mode": "Static-Graph-v1"}
         try:
-            resp = requests.post(args.endpoint, json={"packets": [packet]}, headers=headers)
+            resp = requests.post(args.endpoint, json={"packets": [packet]}, headers=auth_headers(), timeout=10)
             if resp.status_code == 200:
-                if use_zetic_api:
-                    print(f"📡 [CLOUD] Synced anonymized ALS to tile {h3_index[:12]}... (SSL/TLS) [ZETIC API]")
-                else:
-                    print(f"📡 [CLOUD] Synced anonymized ALS to tile {h3_index[:12]}... (SSL/TLS)")
-        except:
+                print(f"📡 [CLOUD] Sent score to tile {h3_index[:12]}...")
+            else:
+                print(f"⚠️  [CLOUD] Backend refused the packet: {resp.status_code}")
+        except requests.RequestException:
             print("⚠️  [CLOUD] Sync failed. Backend offline?\n")
             
         time.sleep(args.speed)
@@ -176,16 +171,16 @@ def main():
     avg_gain = total_perf_gain / 15
     print("━" * 65)
     print(" 🏁 DEMO SEQUENCE COMPLETE — SUSTAIN THE SPARK AUDIT")
-    if use_zetic_api:
+    if args.cloud_inference:
         print(" 🚀 Inference Engine            : ZETIC Melange REST API (Deployed Model)")
     else:
-        print(f" 📈 Average NPU Performance Gain : {avg_gain:.1f}x")
-    print(f" 🔋 Total Battery Energy Saved  : {total_energy_saved_mj:.2f} mJ")
-    print(" 🛡️  Privacy Integrity          : 100% (Zero Raw Health Data Transmitted)")
+        print(f" 📈 Average Speed vs 2.74ms CPU : {avg_gain:.1f}x")
+    print(f" 🔋 Energy Saved (estimate)     : {total_energy_saved_mj:.2f} mJ")
+    if args.cloud_inference:
+        print(" ☁️  Raw readings sent to ZETIC  : heart rate, wrist temperature, noise, effort")
+    else:
+        print(" 🛡️  Raw heart rate, temperature : not transmitted")
     print("━" * 65 + "\n")
-
-if __name__ == "__main__":
-    main()
 
 if __name__ == "__main__":
     main()
